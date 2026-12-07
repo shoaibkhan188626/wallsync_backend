@@ -1,0 +1,18 @@
+{
+  "name": "wallsync-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute wallsync-db --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute wallsync-db --remote --file=./schema.sql"
+  },
+  "dependencies": {
+    "hono": "^4.11.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.54.0"
+  }
+}
