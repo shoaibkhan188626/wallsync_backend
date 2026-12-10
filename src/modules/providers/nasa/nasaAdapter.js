@@ -42,7 +42,7 @@ function normalizeNasaItem(item) {
       attributionUrl: `https://images.nasa.gov/details/${encodeURIComponent(data.nasa_id)}`,
       downloadUrl: originalUrl,
     },
-    license: normalizeLicense({ provider: "nasa" }),
+    license: normalizedLicense({ provider: "nasa" }),
     metadata: {
       title,
       categories,
