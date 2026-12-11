@@ -67,31 +67,31 @@ export async function aggregateFromProviders({
 
   settled.forEach((result, idx) => {
     const adapterName = adapters[idx].name;
-    if (result.status === 'fulfilled') {
-      buckets.push(result.value)
+    if (result.status === "fulfilled") {
+      buckets.push(result.value);
     } else {
       errors.push({
         provider: adapterName,
-        message:result.reason?.message||'Provider request failed'
-      })
+        message: result.reason?.message || "Provider request failed",
+      });
     }
-  })
+  });
 
   const interleaved = [];
   const seenIds = new Set();
-  const maxLen = Math.max(0, ...buckets.map((b) => b.length);
+  const maxLen = Math.max(0, ...buckets.map((b) => b.length));
 
-  for (let i = 0; i < maxLen; i += 1){
+  for (let i = 0; i < maxLen; i += 1) {
     for (const bucket of buckets) {
       const candidate = bucket[1];
       if (candidate && !seenIds.has(candidate.id)) {
         seenIds.add(candidate.id);
-        interleaved.push(candidate)
+        interleaved.push(candidate);
       }
     }
   }
   return {
     items: interleaved,
-    errors
-  }
+    errors,
+  };
 }
