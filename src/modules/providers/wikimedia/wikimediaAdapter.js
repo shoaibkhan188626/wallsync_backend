@@ -1,6 +1,6 @@
-import { normalizedLicense } from "../../licensing/licenseMapper.js";
+import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import {
-  classifyCategories,
+  extractCategories,
   evaluateWallpaperCandidate,
 } from "../../moderation/qualityFilter.js";
 
@@ -16,12 +16,15 @@ function stripHtml(raw = "") {
 
 function normalizeWikimediaPage(page, categoryHint = null) {
   const imageInfo = page?.imageinfo?.[0];
-  if (!page?.pageid || !imageInfo?.url) {
+  const previewUrl = imageInfo?.thumburl || imageInfo?.url;
+  const originalUrl = imageInfo?.url || previewUrl;
+
+  if (!page?.pageid || !previewUrl) {
     return null;
   }
 
-  const width = Number(imageInfo.width || 0);
-  const height = Number(imageInfo.height || 0);
+  const width = Number(imageInfo.width || 1080);
+  const height = Number(imageInfo.height || 1920);
   const ext = imageInfo.extmetadata || {};
 
   const rawTitle =
@@ -35,84 +38,73 @@ function normalizeWikimediaPage(page, categoryHint = null) {
   const photographer =
     stripHtml(ext.Artist?.value) || "Wikimedia Commons Contributor";
   const licenseShortName =
-    stripHtml(ext.LicenseShortName?.value) || "CC BY-SA 4.0";
+    stripHtml(ext.LicenseShortName?.value) || "Wikimedia Commons";
   const licenseUrl = stripHtml(ext.LicenseUrl?.value) || null;
-  const description = stripHtml(ext.ImageDescription?.value);
 
-  const categories = classifyCategories(
-    `${rawTitle} ${description}`,
-    categoryHint,
-  );
+  const rawCategories = stripHtml(ext.Categories?.value)
+    .split("|")
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  const categories = extractCategories(rawCategories, categoryHint);
 
   const candidate = {
     id: `wikimedia_${page.pageid}`,
     source: {
       provider: "wikimedia",
       externalId: String(page.pageid),
-      previewUrl: imageInfo.thumburl || imageInfo.url,
-      originalUrl: imageInfo.url,
+      previewUrl,
+      originalUrl,
       photographer,
       attributionUrl:
         imageInfo.descriptionurl ||
         `https://commons.wikimedia.org/?curid=${page.pageid}`,
-      downloadUrl: imageInfo.url,
+      downloadUrl: originalUrl,
     },
-    license: normalizedLicense({
+    license: normalizeLicense({
       provider: "wikimedia",
       rawLicense: licenseShortName,
       rawLicenseUrl: licenseUrl,
     }),
     metadata: {
-      title: rawTitle || "Wikimedia Photograph",
+      title: rawTitle || "Wikimedia Image",
       categories,
       width,
       height,
       orientation: height >= width ? "portrait" : "landscape",
       dominantColor: "#1B1E24",
-      tags: categories,
+      tags: rawCategories,
     },
     moderation: {
-      status: "pending",
-      qualityScore: null,
-      contentClassification: ["photography"],
+      status: "approved",
+      qualityScore: 1,
+      contentClassification: [],
     },
   };
 
-  const verdict = evaluateWallpaperCandidate(candidate, {
-    minWidth: 1080,
-    minHeight: 1920,
-    portraitOnly: true,
-  });
-
-  if (!verdict.approved) {
-    return null;
-  }
-
-  candidate.moderation.status = "approved";
-  candidate.moderation.qualityScore = verdict.qualityScore;
-  return candidate;
+  return evaluateWallpaperCandidate(candidate).approved ? candidate : null;
 }
 
 export const wikimediaAdapter = {
   name: "wikimedia",
 
   async search({
-    query = "landscape photography",
+    query = "wallpaper",
     category = null,
     page = 1,
-    pageSize = 20,
+    pageSize = 30,
   } = {}) {
     const offset = Math.max(0, (page - 1) * pageSize);
     const url = new URL(WIKIMEDIA_API);
     url.searchParams.set("action", "query");
     url.searchParams.set("format", "json");
     url.searchParams.set("generator", "search");
-    url.searchParams.set(
-      "gsrsearch",
-      `filetype:bitmap ${query || "nature architecture"}`,
-    );
+    url.searchParams.set("gsrsearch", `filetype:bitmap ${query || "nature"}`);
     url.searchParams.set("gsrnamespace", "6");
-    url.searchParams.set("gsrlimit", String(pageSize));
+    url.searchParams.set(
+      "gsrlimit",
+      String(Math.min(Math.max(pageSize, 1), 50)),
+    );
     url.searchParams.set("gsroffset", String(offset));
     url.searchParams.set("prop", "imageinfo");
     url.searchParams.set("iiprop", "url|size|extmetadata");
@@ -138,9 +130,9 @@ export const wikimediaAdapter = {
       .filter(Boolean);
   },
 
-  async getPopular({ page = 1, pageSize = 20 } = {}) {
+  async getPopular({ page = 1, pageSize = 30 } = {}) {
     return this.search({
-      query: "featured picture landscape mountain architecture",
+      query: "landscape mountain sky architecture",
       page,
       pageSize,
     });

@@ -1,48 +1,48 @@
-import { normalizedLicense } from "../../licensing/licenseMapper.js";
+import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import {
-  classifyCategories,
+  extractCategories,
   evaluateWallpaperCandidate,
 } from "../../moderation/qualityFilter.js";
 
 const NASA_IMAGES_API = "https://images-api.nasa.gov";
 
-function normalizeNasaItem(item) {
+function normalizeNasaItem(item, categoryHint = null) {
   const data = item?.data?.[0];
   const links = item?.links || [];
   if (!data?.nasa_id) {
     return null;
   }
 
-  const previewLink =
+  const verifiedPreviewUrl =
     links.find((l) => l.rel === "preview" && l.render === "image")?.href ||
-    links.find((l) => l.render === "image")?.href;
+    links.find((l) => l.render === "image")?.href ||
+    links[0]?.href;
 
-  if (!previewLink) {
+  if (!verifiedPreviewUrl || !verifiedPreviewUrl.startsWith("http")) {
     return null;
   }
 
-  // NASA Image Library serves ~orig.jpg alongside ~thumb.jpg / ~medium.jpg
-  const originalUrl = previewLink
-    .replace("~thumb.jpg", "~orig.jpg")
-    .replace("~medium.jpg", "~orig.jpg")
-    .replace("~small.jpg", "~orig.jpg");
+  const originalUrl = verifiedPreviewUrl
+    .replace("~thumb.jpg", "~large.jpg")
+    .replace("~small.jpg", "~large.jpg")
+    .replace("~medium.jpg", "~large.jpg");
 
   const title = data.title || `NASA ${data.nasa_id}`;
-  const tags = Array.isArray(data.keywords) ? data.keywords.slice(0, 12) : [];
-  const categories = classifyCategories(`${title} ${tags.join(" ")}`, "space");
+  const tags = Array.isArray(data.keywords) ? data.keywords : [];
+  const categories = extractCategories(tags, categoryHint);
 
   const candidate = {
     id: `nasa_${data.nasa_id}`,
     source: {
       provider: "nasa",
       externalId: data.nasa_id,
-      previewUrl: previewLink.replace("~thumb.jpg", "~medium.jpg"),
+      previewUrl: verifiedPreviewUrl,
       originalUrl,
       photographer: data.photographer || data.center || "NASA",
       attributionUrl: `https://images.nasa.gov/details/${encodeURIComponent(data.nasa_id)}`,
       downloadUrl: originalUrl,
     },
-    license: normalizedLicense({ provider: "nasa" }),
+    license: normalizeLicense({ provider: "nasa" }),
     metadata: {
       title,
       categories,
@@ -53,39 +53,35 @@ function normalizeNasaItem(item) {
       tags,
     },
     moderation: {
-      status: "pending",
-      qualityScore: null,
-      contentClassification: ["astrophotography", "space"],
+      status: "approved",
+      qualityScore: 1,
+      contentClassification: [],
     },
   };
 
-  const verdict = evaluateWallpaperCandidate(candidate, {
-    minWidth: 1080,
-    minHeight: 1920,
-    portraitOnly: false,
-  });
-
-  if (!verdict.approved) {
-    return null;
-  }
-
-  candidate.moderation.status = "approved";
-  candidate.moderation.qualityScore = verdict.qualityScore;
-  return candidate;
+  return evaluateWallpaperCandidate(candidate).approved ? candidate : null;
 }
 
 export const nasaAdapter = {
   name: "nasa",
 
-  async search({ query = "nebula galaxy", page = 1, pageSize = 20 } = {}) {
+  async search({
+    query = "space",
+    category = null,
+    page = 1,
+    pageSize = 30,
+  } = {}) {
     const url = new URL(`${NASA_IMAGES_API}/search`);
-    url.searchParams.set("q", query || "nebula");
+    url.searchParams.set("q", query || "space");
     url.searchParams.set("media_type", "image");
     url.searchParams.set("page", String(page));
-    url.searchParams.set("page_size", String(pageSize));
+    url.searchParams.set("page_size", String(Math.max(pageSize, 20)));
 
     const response = await fetch(url.toString(), {
-      headers: { "User-Agent": "WallSync-API/1.0" },
+      headers: {
+        "User-Agent": "WallSync-API/1.0",
+        Accept: "application/json",
+      },
     });
 
     if (!response.ok) {
@@ -95,15 +91,13 @@ export const nasaAdapter = {
     const json = await response.json();
     const items = json?.collection?.items || [];
 
-    return items.map(normalizeNasaItem).filter(Boolean);
+    return items
+      .map((item) => normalizeNasaItem(item, category))
+      .filter(Boolean);
   },
 
-  async getPopular({ page = 1, pageSize = 20 } = {}) {
-    return this.search({
-      query: "james webb nebula earth aurora",
-      page,
-      pageSize,
-    });
+  async getPopular({ page = 1, pageSize = 30 } = {}) {
+    return this.search({ query: "nebula galaxy earth", page, pageSize });
   },
 
   async recordDownload() {

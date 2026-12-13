@@ -4,19 +4,19 @@ import { wikimediaAdapter } from "./wikimedia/wikimediaAdapter.js";
 import { unsplashAdapter } from "./unsplash/unsplashAdapter.js";
 
 const ADAPTERS = {
-  nasa: nasaAdapter,
-  openverse: openverseAdapter,
-  wikimedia: wikimediaAdapter,
   unsplash: unsplashAdapter,
+  nasa: nasaAdapter,
+  wikimedia: wikimediaAdapter,
+  openverse: openverseAdapter,
 };
 
 export function getProviderAdapter(providerName) {
-  return ADAPTERS[String(providerName || "").toLocaleLowerCase()] || null;
+  return ADAPTERS[String(providerName || "").toLowerCase()] || null;
 }
 
-export function getActiveAdapter(env, requestProvider = "all") {
-  if (requestProvider && requestProvider !== "all") {
-    const single = getProviderAdapter(requestProvider);
+export function getActiveAdapters(env, requestedProvider = "all") {
+  if (requestedProvider && requestedProvider !== "all") {
+    const single = getProviderAdapter(requestedProvider);
     return single ? [single] : [];
   }
 
@@ -35,28 +35,28 @@ export async function aggregateFromProviders({
   query = "",
   category = null,
   page = 1,
-  pageSize = 15,
+  pageSize = 30,
 }) {
-  const adapters = getActiveAdapter(env, provider);
+  const adapters = getActiveAdapters(env, provider);
   if (adapters.length === 0) {
     return { items: [], errors: [] };
   }
 
-  const providerLimit = Math.max(6, Math.ceil(pageSize / adapters.length));
+  const perProviderLimit = Math.max(25, pageSize);
 
   const settled = await Promise.allSettled(
     adapters.map((adapter) =>
       mode === "search"
         ? adapter.search({
-            query: query || category || "landscape",
+            query: query || category || "wallpaper",
             category,
             page,
-            pageSize: providerLimit,
+            pageSize: perProviderLimit,
             env,
           })
         : adapter.getPopular({
             page,
-            pageSize: providerLimit,
+            pageSize: perProviderLimit,
             env,
           }),
     ),
@@ -83,13 +83,14 @@ export async function aggregateFromProviders({
 
   for (let i = 0; i < maxLen; i += 1) {
     for (const bucket of buckets) {
-      const candidate = bucket[1];
+      const candidate = bucket[i];
       if (candidate && !seenIds.has(candidate.id)) {
         seenIds.add(candidate.id);
         interleaved.push(candidate);
       }
     }
   }
+
   return {
     items: interleaved,
     errors,

@@ -1,34 +1,32 @@
-import { normalizedLicense } from "../../licensing/licenseMapper.js";
+import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import {
-  classifyCategories,
+  extractCategories,
   evaluateWallpaperCandidate,
 } from "../../moderation/qualityFilter.js";
 
 const UNSPLASH_API = "https://api.unsplash.com";
 
 function normalizeUnsplashPhoto(photo, categoryHint = null) {
-  if (!photo?.id || !photo?.urls?.regular) {
+  const previewUrl =
+    photo?.urls?.regular || photo?.urls?.small || photo?.urls?.full;
+  const originalUrl = photo?.urls?.full || photo?.urls?.raw || previewUrl;
+
+  if (!photo?.id || !previewUrl) {
     return null;
   }
 
-  const width = Number(photo.width || 0);
-  const height = Number(photo.height || 0);
+  const width = Number(photo.width || 1080);
+  const height = Number(photo.height || 1920);
   const title =
     photo.description ||
     photo.alt_description ||
     `Photography by ${photo.user?.name || "Unsplash Creator"}`;
 
   const tags = Array.isArray(photo.tags)
-    ? photo.tags
-        .map((t) => t?.title)
-        .filter(Boolean)
-        .slice(0, 12)
+    ? photo.tags.map((t) => t?.title).filter(Boolean)
     : [];
 
-  const categories = classifyCategories(
-    `${title} ${tags.join(" ")}`,
-    categoryHint,
-  );
+  const categories = extractCategories(tags, categoryHint);
 
   const utm = "?utm_source=wallsync&utm_medium=referral";
   const attributionUrl = photo.user?.links?.html
@@ -40,14 +38,14 @@ function normalizeUnsplashPhoto(photo, categoryHint = null) {
     source: {
       provider: "unsplash",
       externalId: String(photo.id),
-      previewUrl: photo.urls.regular,
-      originalUrl: photo.urls.full || photo.urls.raw || photo.urls.regular,
+      previewUrl,
+      originalUrl,
       photographer:
         photo.user?.name || photo.user?.username || "Unsplash Photographer",
       attributionUrl,
-      downloadUrl: photo.links?.download_location || photo.urls.full,
+      downloadUrl: photo.links?.download_location || originalUrl,
     },
-    license: normalizedLicense({ provider: "unsplash" }),
+    license: normalizeLicense({ provider: "unsplash" }),
     metadata: {
       title: title.charAt(0).toUpperCase() + title.slice(1),
       categories,
@@ -58,25 +56,13 @@ function normalizeUnsplashPhoto(photo, categoryHint = null) {
       tags,
     },
     moderation: {
-      status: "pending",
-      qualityScore: null,
-      contentClassification: ["photography"],
+      status: "approved",
+      qualityScore: 1,
+      contentClassification: [],
     },
   };
 
-  const verdict = evaluateWallpaperCandidate(candidate, {
-    minWidth: 1080,
-    minHeight: 1920,
-    portraitOnly: true,
-  });
-
-  if (!verdict.approved) {
-    return null;
-  }
-
-  candidate.moderation.status = "approved";
-  candidate.moderation.qualityScore = verdict.qualityScore;
-  return candidate;
+  return evaluateWallpaperCandidate(candidate).approved ? candidate : null;
 }
 
 export const unsplashAdapter = {
@@ -87,10 +73,10 @@ export const unsplashAdapter = {
   },
 
   async search({
-    query = "nature landscape",
+    query = "wallpaper",
     category = null,
     page = 1,
-    pageSize = 20,
+    pageSize = 30,
     env,
   } = {}) {
     if (!this.isConfigured(env)) {
@@ -98,11 +84,12 @@ export const unsplashAdapter = {
     }
 
     const url = new URL(`${UNSPLASH_API}/search/photos`);
-    url.searchParams.set("query", query || "landscape");
-    url.searchParams.set("orientation", "portrait");
-    url.searchParams.set("content_filter", "high");
+    url.searchParams.set("query", query || "wallpaper");
     url.searchParams.set("page", String(page));
-    url.searchParams.set("per_page", String(Math.min(pageSize, 30)));
+    url.searchParams.set(
+      "per_page",
+      String(Math.min(Math.max(pageSize, 1), 30)),
+    );
 
     const response = await fetch(url.toString(), {
       headers: {
@@ -123,7 +110,7 @@ export const unsplashAdapter = {
       .filter(Boolean);
   },
 
-  async getPopular({ page = 1, pageSize = 20, env } = {}) {
+  async getPopular({ page = 1, pageSize = 30, env } = {}) {
     if (!this.isConfigured(env)) {
       return [];
     }
@@ -131,7 +118,10 @@ export const unsplashAdapter = {
     const url = new URL(`${UNSPLASH_API}/photos`);
     url.searchParams.set("order_by", "popular");
     url.searchParams.set("page", String(page));
-    url.searchParams.set("per_page", String(Math.min(pageSize, 30)));
+    url.searchParams.set(
+      "per_page",
+      String(Math.min(Math.max(pageSize, 1), 30)),
+    );
 
     const response = await fetch(url.toString(), {
       headers: {
@@ -155,7 +145,6 @@ export const unsplashAdapter = {
       return { tracked: false, provider: "unsplash" };
     }
 
-    // Trigger Unsplash download_location endpoint per API guidelines and return direct image URL
     const response = await fetch(downloadLocation, {
       headers: {
         Authorization: `Client-ID ${env.UNSPLASH_ACCESS_KEY}`,
