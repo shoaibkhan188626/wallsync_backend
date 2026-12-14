@@ -84,7 +84,7 @@ export function mapInaturalistItem(
       // Real dimensions from the payload; never fabricated.
       width: Number(photo.original_dimensions?.width) || null,
       height: Number(photo.original_dimensions?.height) || null,
-      dominantColor: "#121A14",
+      dominantColor: null, // no provider colour; extracted lazily when filtering
       tags,
     },
   });

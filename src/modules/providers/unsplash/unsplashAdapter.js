@@ -4,6 +4,7 @@ import {
   evaluateWallpaperCandidate,
 } from "../../moderation/qualityFilter.js";
 import { createProvider } from "../createProvider.js";
+import { normalizeHexColor } from "../../color/colorMath.js";
 
 const UNSPLASH_API = "https://api.unsplash.com";
 
@@ -59,7 +60,9 @@ function normalizeUnsplashPhoto(photo, categoryHint = null, categoryFromQuery = 
       width,
       height,
       orientation: height >= width ? "portrait" : "landscape",
-      dominantColor: photo.color || "#141820",
+      // Unsplash supplies a real dominant colour; validate it
+      // rather than trusting the payload, null when absent/invalid.
+      dominantColor: normalizeHexColor(photo.color),
       tags,
     },
     moderation: {

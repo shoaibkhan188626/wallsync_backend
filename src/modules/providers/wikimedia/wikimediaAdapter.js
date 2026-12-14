@@ -39,7 +39,7 @@ function mapWikimediaPage(page, categoryHint = null, categoryFromQuery = false) 
       categories: extractCategories(rawCategories, categoryHint, { explicitFromQuery: categoryFromQuery }),
       width: Number(imageInfo.width) || null,
       height: Number(imageInfo.height) || null,
-      dominantColor: "#1B1E24",
+      dominantColor: null, // no provider colour; extracted lazily when filtering
       tags: rawCategories,
     },
   });

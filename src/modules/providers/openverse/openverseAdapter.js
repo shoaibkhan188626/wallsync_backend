@@ -61,7 +61,7 @@ export function mapOpenverseItem(item, categoryHint = null, categoryFromQuery = 
       categories: extractCategories(tags, categoryHint, { explicitFromQuery: categoryFromQuery }),
       width: Number(item.width) || null,
       height: Number(item.height) || null,
-      dominantColor: "#161A22",
+      dominantColor: null, // no provider colour; extracted lazily when filtering
       tags,
     },
   });

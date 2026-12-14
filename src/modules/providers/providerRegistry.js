@@ -5,6 +5,8 @@ import { unsplashAdapter } from "./unsplash/unsplashAdapter.js";
 import { articAdapter } from "./artic/articAdapter.js";
 import { inaturalistAdapter } from "./inaturalist/inaturalistAdapter.js";
 import { smithsonianAdapter } from "./smithsonian/smithsonianAdapter.js";
+import { matchesToneColor, normalizeHexColor } from "../color/colorMath.js";
+import { populateDominantColor } from "../color/dominantColor.js";
 
 const ADAPTERS = {
   unsplash: unsplashAdapter,
@@ -87,12 +89,11 @@ function normalizeUrlKey(raw) {
 }
 
 /**
- * Interleave provider buckets round-robin, dedupe across providers
- * (same id, or same normalized image URL from two providers), then
- * slice to pageSize. hasMore is honest: true only when more items
- * were in hand than the page returned. No invented total.
+ * Interleave provider buckets round-robin and dedupe across
+ * providers (same id, or same normalized image URL from two
+ * providers). Returns the whole pool in feed order.
  */
-export function interleaveAndPaginate(buckets, pageSize, seed = null) {
+export function interleaveBuckets(buckets, seed = null) {
   const interleaved = [];
   const seen = new Set();
   const maxLen = Math.max(0, ...buckets.map((b) => b.length));
@@ -109,10 +110,99 @@ export function interleaveAndPaginate(buckets, pageSize, seed = null) {
       interleaved.push(candidate);
     }
   }
-  const pool = seed ? seededShuffle(interleaved, seed) : interleaved;
+  return seed ? seededShuffle(interleaved, seed) : interleaved;
+}
+
+/**
+ * Interleave, then slice to pageSize. hasMore is honest: true only
+ * when more items were in hand than the page returned. No invented
+ * total.
+ */
+export function interleaveAndPaginate(buckets, pageSize, seed = null) {
+  const pool = interleaveBuckets(buckets, seed);
   return {
     items: pool.slice(0, pageSize),
     hasMore: pool.length > pageSize,
+  };
+}
+
+// Tone/colour filtering (Phase B). Live yields on the popular pool
+// (2026-12-14): dark ~70% of extracted items, amoled ~20%, a single
+// chromatic bucket such as blue only ~5%. A 4x overfetch therefore
+// fills a dark page comfortably and an amoled page usually, while
+// rare colours honestly return a short page rather than fetching
+// unboundedly. Per-provider asks are capped (adapters apply their
+// own caps too: Openverse 20, Unsplash 30, Wikimedia 50, the
+// internally-overfetching Artic/iNaturalist/Smithsonian 100 rows).
+export const FILTER_OVERFETCH_MULTIPLIER = 4;
+export const MAX_PER_PROVIDER_FILTERED = 30;
+// Hard cap on colour extractions per request: each is a subrequest
+// plus a decode, so this bounds Worker subrequests/CPU/latency.
+// Provider-supplied colours (Unsplash) do not count against it.
+// Extraction stops early once a page plus one extra match is in
+// hand, so common filters examine far fewer than the cap.
+export const MAX_COLOR_EXTRACTIONS = 64;
+export const COLOR_EXTRACTION_CONCURRENCY = 8;
+
+/**
+ * Extract colours in pool order (bounded concurrency, staged so we
+ * stop as soon as the page is full) and keep only tone/color
+ * matches. Unknown colour (extraction failed/unsupported) is
+ * excluded. hasMore stays honest: true only when more matches were
+ * found than the page returned — a short filtered page reports
+ * hasMore false even though a later provider page might match.
+ */
+export async function filterPoolByToneColor(
+  pool,
+  { tone = "all", color = null, pageSize = 20, env = null, populateColor = populateDominantColor } = {},
+) {
+  const matches = [];
+  let examined = 0;
+  let known = 0;
+  let extractions = 0;
+  for (
+    let start = 0;
+    start < pool.length && matches.length <= pageSize;
+    start += COLOR_EXTRACTION_CONCURRENCY
+  ) {
+    const batch = [];
+    for (
+      let i = start;
+      i < Math.min(start + COLOR_EXTRACTION_CONCURRENCY, pool.length);
+      i += 1
+    ) {
+      const item = pool[i];
+      const supplied = normalizeHexColor(item?.metadata?.dominantColor);
+      if (!supplied) {
+        if (extractions >= MAX_COLOR_EXTRACTIONS) continue;
+        extractions += 1;
+      }
+      batch.push(item);
+    }
+    // Empty batch = extraction cap reached for these items; keep
+    // scanning, later items may carry a provider-supplied colour.
+    if (batch.length === 0) continue;
+    // populateColor never throws by contract (null on failure), but
+    // a throwing override must not take the whole feed down either.
+    const colors = await Promise.all(
+      batch.map((item) =>
+        Promise.resolve()
+          .then(() => populateColor(item, { env }))
+          .catch(() => null),
+      ),
+    );
+    batch.forEach((item, idx) => {
+      examined += 1;
+      const hex = normalizeHexColor(colors[idx] ?? item?.metadata?.dominantColor);
+      if (item?.metadata) item.metadata.dominantColor = hex;
+      if (hex) known += 1;
+      if (matchesToneColor(hex, tone, color)) matches.push(item);
+    });
+  }
+  return {
+    items: matches.slice(0, pageSize),
+    hasMore: matches.length > pageSize,
+    colorStats: { pool: pool.length, examined, known, matched: matches.length, extractions },
   };
 }
 
@@ -126,18 +216,33 @@ export async function aggregateFromProviders({
   page = 1,
   pageSize = 20,
   seed = null,
+  tone = "all",
+  color = null,
+  // Test seams; production callers never pass these.
+  adaptersOverride = null,
+  populateColor = populateDominantColor,
 }) {
-  const adapters = getActiveAdapters(env, provider);
+  const adapters = adaptersOverride || getActiveAdapters(env, provider);
   if (adapters.length === 0) {
     return { items: [], hasMore: false, errors: [] };
   }
 
+  const filtering = (tone && tone !== "all") || Boolean(color);
   // Ask each provider for its share of one page plus one extra item
   // overall, so hasMore can be answered from items actually in hand.
-  const perProviderLimit = Math.max(
-    1,
-    Math.ceil((pageSize + 1) / adapters.length),
-  );
+  // When filtering, overfetch a larger pool to extract+filter from
+  // (see FILTER_OVERFETCH_MULTIPLIER); unfiltered asks are unchanged.
+  const perProviderLimit = filtering
+    ? Math.min(
+        MAX_PER_PROVIDER_FILTERED,
+        Math.max(
+          1,
+          Math.ceil(
+            ((pageSize + 1) * FILTER_OVERFETCH_MULTIPLIER) / adapters.length,
+          ),
+        ),
+      )
+    : Math.max(1, Math.ceil((pageSize + 1) / adapters.length));
 
   // Seeded refresh fetches a deeper provider page; pagination within
   // one seed stays stable because the offset is fixed for that seed.
@@ -174,6 +279,17 @@ export async function aggregateFromProviders({
     }
   });
 
-  const { items, hasMore } = interleaveAndPaginate(buckets, pageSize, seed);
-  return { items, hasMore, errors };
+  if (!filtering) {
+    const { items, hasMore } = interleaveAndPaginate(buckets, pageSize, seed);
+    return { items, hasMore, errors };
+  }
+  const pool = interleaveBuckets(buckets, seed);
+  const { items, hasMore, colorStats } = await filterPoolByToneColor(pool, {
+    tone,
+    color,
+    pageSize,
+    env,
+    populateColor,
+  });
+  return { items, hasMore, errors, colorStats };
 }
