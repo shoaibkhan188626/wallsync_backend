@@ -1,0 +1,129 @@
+import { normalizeLicense } from "../../licensing/licenseMapper.js";
+import { extractCategories } from "../../moderation/qualityFilter.js";
+import { createProvider, buildWallpaper } from "../createProvider.js";
+
+const INAT_API = "https://api.inaturalist.org/v1/observations";
+const ALLOWED_LICENSES = new Set(["cc0", "cc-by", "cc-by-sa"]);
+
+// iNaturalist: keyless wildlife photos. Licence is per-photo
+// (photo.license_code); the API returns no version, but iNaturalist
+// applies the CC 4.0 deeds (its photo pages link
+// creativecommons.org/licenses/by/4.0/ etc.), so cc-by/cc-by-sa are
+// normalised as 4.0. NC/ND/missing licences are rejected fail-closed
+// even though the search already filters photo_license.
+//
+// Search is taxon-oriented: the query goes in as taxon_name, so
+// "owl" or "red panda" work and generic wallpaper words return
+// little. That is an iNaturalist limitation, documented here and in
+// the README rather than papered over.
+function photoSizeUrl(url, size) {
+  // .../photos/<id>/square.jpeg -> .../photos/<id>/large.jpeg
+  return String(url || "").replace(
+    /\/(square|small|medium|large|original)\.(jpe?g|png)$/i,
+    `/${size}.$2`,
+  );
+}
+
+export function mapInaturalistItem(
+  observation,
+  categoryHint = null,
+  categoryFromQuery = false,
+) {
+  const photo = (Array.isArray(observation?.photos)
+    ? observation.photos
+    : []
+  ).find((p) =>
+    ALLOWED_LICENSES.has(String(p?.license_code || "").toLowerCase()),
+  );
+  if (!observation?.id || !photo?.url) {
+    return null;
+  }
+  const licenseCode = String(photo.license_code).toLowerCase();
+  const previewUrl = photoSizeUrl(photo.url, "large");
+  const originalUrl = photoSizeUrl(photo.url, "original");
+  const taxon = observation.taxon || {};
+  const title =
+    taxon.preferred_common_name ||
+    observation.species_guess ||
+    taxon.name ||
+    "iNaturalist observation";
+  const tags = [
+    taxon.name,
+    taxon.preferred_common_name,
+    taxon.iconic_taxon_name,
+    "wildlife",
+    "nature",
+  ].filter(Boolean);
+  return buildWallpaper({
+    id: `inaturalist_${observation.id}`,
+    source: {
+      provider: "inaturalist",
+      externalId: String(observation.id),
+      previewUrl,
+      originalUrl,
+      photographer:
+        observation.user?.name ||
+        observation.user?.login ||
+        "iNaturalist contributor",
+      attributionUrl:
+        observation.uri ||
+        `https://www.inaturalist.org/observations/${observation.id}`,
+      downloadUrl: originalUrl,
+    },
+    license: normalizeLicense({
+      provider: "inaturalist",
+      rawLicense: licenseCode,
+      // iNaturalist applies the CC 4.0 deeds; see note at top.
+      rawVersion: licenseCode === "cc0" ? null : "4.0",
+    }),
+    metadata: {
+      title,
+      categories: extractCategories(tags, categoryHint, {
+        explicitFromQuery: categoryFromQuery,
+      }),
+      // Real dimensions from the payload; never fabricated.
+      width: Number(photo.original_dimensions?.width) || null,
+      height: Number(photo.original_dimensions?.height) || null,
+      dominantColor: "#121A14",
+      tags,
+    },
+  });
+}
+
+export const inaturalistAdapter = createProvider({
+  name: "inaturalist",
+  buildSearchUrl({ query, page, pageSize }) {
+    const url = new URL(INAT_API);
+    if (query) url.searchParams.set("taxon_name", query);
+    url.searchParams.set("photo_license", "cc0,cc-by,cc-by-sa");
+    url.searchParams.set("quality_grade", "research");
+    url.searchParams.set("photos", "true");
+    url.searchParams.set("order_by", "votes");
+    url.searchParams.set("order", "desc");
+    url.searchParams.set("page", String(page));
+    // Overfetch: most observation photos are landscape and the
+    // portrait gate rejects them.
+    url.searchParams.set(
+      "per_page",
+      String(Math.min(Math.max(pageSize * 5, 1), 100)),
+    );
+    return url.toString();
+  },
+  // Popular = most-voted research-grade observations, no taxon.
+  buildPopularUrl({ page, pageSize }) {
+    const url = new URL(INAT_API);
+    url.searchParams.set("photo_license", "cc0,cc-by,cc-by-sa");
+    url.searchParams.set("quality_grade", "research");
+    url.searchParams.set("photos", "true");
+    url.searchParams.set("order_by", "votes");
+    url.searchParams.set("order", "desc");
+    url.searchParams.set("page", String(page));
+    url.searchParams.set(
+      "per_page",
+      String(Math.min(Math.max(pageSize * 5, 1), 100)),
+    );
+    return url.toString();
+  },
+  extractItems: (json) => json?.results || [],
+  mapItem: mapInaturalistItem,
+});

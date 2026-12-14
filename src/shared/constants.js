@@ -3,6 +3,9 @@ export const SUPPORTED_PROVIDERS = [
   "openverse",
   "wikimedia",
   "unsplash",
+  "artic",
+  "inaturalist",
+  "smithsonian",
 ];
 
 // Must match the app's category ids (WallSync src/utils/constants.js), minus "all".

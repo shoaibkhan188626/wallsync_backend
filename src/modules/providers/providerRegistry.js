@@ -2,12 +2,18 @@ import { nasaAdapter } from "./nasa/nasaAdapter.js";
 import { openverseAdapter } from "./openverse/openverseAdapter.js";
 import { wikimediaAdapter } from "./wikimedia/wikimediaAdapter.js";
 import { unsplashAdapter } from "./unsplash/unsplashAdapter.js";
+import { articAdapter } from "./artic/articAdapter.js";
+import { inaturalistAdapter } from "./inaturalist/inaturalistAdapter.js";
+import { smithsonianAdapter } from "./smithsonian/smithsonianAdapter.js";
 
 const ADAPTERS = {
   unsplash: unsplashAdapter,
   nasa: nasaAdapter,
   wikimedia: wikimediaAdapter,
   openverse: openverseAdapter,
+  artic: articAdapter,
+  inaturalist: inaturalistAdapter,
+  smithsonian: smithsonianAdapter,
 };
 
 export function getProviderAdapter(providerName) {
