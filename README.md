@@ -19,6 +19,19 @@ Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } 
 returned; there is no invented `total`. Errors:
 `{ ok: false, error: { code, message } }`.
 
+`provider` selects a single provider (`all` = every configured
+provider) and composes with `category`/`seed`/`tone`/`color`; it is
+part of the cache key. Aggregation has a ~6s overall deadline:
+providers that have not answered by the cutoff are dropped (fetch
+aborted) and colour extraction classifies what fits in the
+remaining budget, so a slow provider yields an honest partial page
+— `meta.partial: true`, `meta.providerWarnings` naming dropped
+providers, cached only briefly — instead of blowing the app's
+request timeout. Provider fetches retry once on 429/5xx only,
+never on timeout. NASA items serve the payload's canonical
+(~orig) rendition as `originalUrl`/`downloadUrl` and ~medium as
+`previewUrl`.
+
 Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian`,
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
 `tone` ∈ `all|dark|amoled`, `color` ∈ `black|white|red|orange|yellow|green|blue|purple|pink`,

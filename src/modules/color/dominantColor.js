@@ -134,8 +134,21 @@ export function thumbnailUrlFor(item) {
     url.searchParams.delete("h");
     return url.toString();
   }
-  // NASA ~thumb.jpg is already small; Openverse's thumb proxy is
-  // fixed-size. Both are used as-is under the byte cap.
+  if (host === "images-assets.nasa.gov") {
+    // NASA preview is now the ~medium rendition (1280px, ~230KB)
+    // so the details screen is sharp; extraction only needs the
+    // mean colour, and the ~thumb rendition (640px) of the same
+    // asset always exists alongside it (it is the search
+    // payload's rel=preview link). Deriving it keeps extraction
+    // fetches small/fast; a 404 yields an honest null colour.
+    url.pathname = url.pathname.replace(
+      /~(orig|large|medium|small)\.(jpe?g|png)$/i,
+      "~thumb.$2",
+    );
+    return url.toString();
+  }
+  // Openverse's thumb proxy is fixed-size; used as-is under the
+  // byte cap.
   return previewUrl;
 }
 
@@ -433,7 +446,10 @@ async function readBodyCapped(response, maxBytes) {
  * return its mean colour, or null on any failure. Exported for
  * tests; production callers go through populateDominantColor.
  */
-export async function fetchThumbnailColor(url, { fetchImpl = fetch } = {}) {
+export async function fetchThumbnailColor(
+  url,
+  { fetchImpl = fetch, timeoutMs = EXTRACTION_TIMEOUT_MS } = {},
+) {
   let parsed;
   try {
     parsed = new URL(url);
@@ -441,6 +457,7 @@ export async function fetchThumbnailColor(url, { fetchImpl = fetch } = {}) {
     return null;
   }
   if (parsed.protocol !== "https:") return null;
+  if (!(timeoutMs > 0)) return null;
   try {
     const response = await fetchImpl(url, {
       headers: {
@@ -450,7 +467,11 @@ export async function fetchThumbnailColor(url, { fetchImpl = fetch } = {}) {
         Accept: "image/jpeg,image/png",
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(EXTRACTION_TIMEOUT_MS),
+      // Never longer than the standard cap, and never longer than
+      // the caller's remaining extraction budget.
+      signal: AbortSignal.timeout(
+        Math.min(EXTRACTION_TIMEOUT_MS, timeoutMs),
+      ),
     });
     if (!response.ok) return null;
     // Redirects must stay on https too.
@@ -474,7 +495,7 @@ export async function fetchThumbnailColor(url, { fetchImpl = fetch } = {}) {
  */
 export async function populateDominantColor(
   item,
-  { env = null, fetchImpl = fetch } = {},
+  { env = null, fetchImpl = fetch, timeoutMs = null } = {},
 ) {
   const supplied = normalizeHexColor(item?.metadata?.dominantColor);
   if (supplied) {
@@ -502,10 +523,22 @@ export async function populateDominantColor(
 
   const thumbnailUrl = thumbnailUrlFor(item);
   const extracted = thumbnailUrl
-    ? await fetchThumbnailColor(thumbnailUrl, { fetchImpl })
+    ? await fetchThumbnailColor(thumbnailUrl, {
+        fetchImpl,
+        ...(timeoutMs === null ? {} : { timeoutMs }),
+      })
     : null;
   const color = normalizeHexColor(extracted);
-  isolateSet(item.id, color);
+  // A failure under a caller-imposed budget shorter than the
+  // standard extraction timeout may just mean "ran out of budget",
+  // not "this thumbnail is dead" — do not poison the isolate
+  // failure cache with it, so the next request can retry with a
+  // full budget. Genuine failures at the full timeout still cache.
+  const budgetLimited =
+    timeoutMs !== null && timeoutMs < EXTRACTION_TIMEOUT_MS;
+  if (color || !budgetLimited) {
+    isolateSet(item.id, color);
+  }
   if (color) {
     // Fire-and-forget is not safe outside waitUntil; the put is
     // awaited but kvCache swallows errors and no-ops unbound.

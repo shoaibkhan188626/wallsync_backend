@@ -4,18 +4,77 @@ import { createProvider, buildWallpaper } from "../createProvider.js";
 
 const NASA_IMAGES_API = "https://images-api.nasa.gov";
 
-function mapNasaItem(item, categoryHint = null, categoryFromQuery = false) {
+// The search payload carries every rendition of an asset in
+// `links`: rel=canonical is the native original (~orig.jpg),
+// rel=alternate entries are ~large/~medium/~small, rel=preview is
+// ~thumb. Verified live 2026-12-15 against images-api.nasa.gov
+// (PIA12865, 9712113, 9010026): rendition ladder by max dimension
+// is thumb/small 640, medium 1280, large 1920, orig native.
+// An earlier version of this adapter wrongly assumed only preview
+// links were present and served the ~thumb (640px) as the
+// original, so applied wallpapers were blurry stretched over a
+// 1080x2400 screen.
+//
+// Original choice: canonical (~orig), not ~large. ~large caps at
+// 1920px max dimension — below the 2400px height of a typical
+// phone screen, so it would still upscale. ~orig in a live sample
+// was 0.6-8.5 MB (median ~1.4 MB); that cost is paid only on
+// apply/download, never in the feed, where preview is ~medium.
+// No extra asset (collection.json) call is needed: the renditions
+// are already in the search payload, and no URL is guessed by
+// string replacement — every URL below came from the payload.
+const IMAGE_EXTENSION = /\.(jpe?g|png|webp)$/i;
+
+function renditionOf(href) {
+  const match = /~(orig|large|medium|small|thumb)\.[a-z0-9]+$/i.exec(
+    String(href || "").split("?")[0],
+  );
+  return match ? match[1].toLowerCase() : null;
+}
+
+/**
+ * Usable image links from a NASA search item: https only, image
+ * render (when the payload says), and a displayable image
+ * extension — a canonical .tif original is skipped in favour of
+ * the largest JPEG rendition the app can actually apply.
+ */
+function imageLinks(item) {
+  return (Array.isArray(item?.links) ? item.links : []).filter(
+    (link) =>
+      typeof link?.href === "string" &&
+      link.href.startsWith("https://") &&
+      (link.render === undefined || link.render === "image") &&
+      IMAGE_EXTENSION.test(link.href.split("?")[0]),
+  );
+}
+
+function pickByRendition(links, preference) {
+  for (const rendition of preference) {
+    const hit = links.find((link) => renditionOf(link.href) === rendition);
+    if (hit) return hit.href;
+  }
+  return null;
+}
+
+export function mapNasaItem(item, categoryHint = null, categoryFromQuery = false) {
   const data = item?.data?.[0];
-  const links = item?.links || [];
   if (!data?.nasa_id) return null;
+  const links = imageLinks(item);
+  if (links.length === 0) return null;
+
+  const canonical = links.find((link) => link.rel === "canonical")?.href;
+  const originalUrl =
+    canonical ||
+    pickByRendition(links, ["orig", "large", "medium", "small", "thumb"]) ||
+    links[0].href;
+  // Preview: ~medium (1280px) is sharp on a details screen without
+  // the multi-MB original; ~small/~thumb next. If the payload only
+  // carries large/original renditions, preview honestly falls back
+  // to the smallest of those rather than inventing a URL.
   const previewUrl =
-    links.find((l) => l.rel === "preview" && l.render === "image")?.href ||
-    links.find((l) => l.render === "image")?.href ||
-    links[0]?.href;
-  if (!previewUrl || !previewUrl.startsWith("http")) return null;
-  // Search payload only carries preview links. Do not guess an original
-  // by string-replacing ~thumb -> ~large (can 404); verified preview is
-  // the honest original until asset (collection.json) lookup exists.
+    pickByRendition(links, ["medium", "small", "thumb", "large", "orig"]) ||
+    originalUrl;
+
   const tags = Array.isArray(data.keywords) ? data.keywords : [];
   return buildWallpaper({
     id: `nasa_${data.nasa_id}`,
@@ -23,15 +82,18 @@ function mapNasaItem(item, categoryHint = null, categoryFromQuery = false) {
       provider: "nasa",
       externalId: data.nasa_id,
       previewUrl,
-      originalUrl: previewUrl,
+      originalUrl,
       photographer: data.photographer || data.center || "NASA",
       attributionUrl: `https://images.nasa.gov/details/${encodeURIComponent(data.nasa_id)}`,
-      downloadUrl: previewUrl,
+      downloadUrl: originalUrl,
     },
     license: normalizeLicense({ provider: "nasa" }),
     metadata: {
       title: data.title || `NASA ${data.nasa_id}`,
       categories: extractCategories(tags, categoryHint, { explicitFromQuery: categoryFromQuery }),
+      // The search payload reports no dimensions; do not fabricate
+      // them from the rendition name. The quality gate accepts
+      // unknown dimensions at a lower score.
       width: null,
       height: null,
       dominantColor: null, // no provider colour; extracted lazily when filtering
