@@ -5,6 +5,29 @@ export const SUPPORTED_PROVIDERS = [
   "unsplash",
 ];
 
+// Must match the app's category ids (WallSync src/utils/constants.js), minus "all".
+export const WALLPAPER_CATEGORIES = [
+  "nature",
+  "architecture",
+  "space",
+  "automotive",
+  "wildlife",
+  "travel",
+  "cinematic",
+  "abstract",
+];
+
+export const BLOCKED_KEYWORDS = [
+  "nsfw", "nude", "nudity", "porn", "erotic", "lingerie",
+  "screenshot", "watermark", "logo", "icon", "diagram", "chart",
+  "map of", "textbook", "scan of",
+];
+
+// Minimum acceptable size when a provider reports real dimensions.
+// Unknown dimensions are not fabricated; they pass with a lower score.
+export const MIN_WALLPAPER_WIDTH = 720;
+export const MIN_WALLPAPER_HEIGHT = 1080;
+
 export const CACHE_TTL_SECONDS = {
   FEED: 900,
   SEARCH: 600,

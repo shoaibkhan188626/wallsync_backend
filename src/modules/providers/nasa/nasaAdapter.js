@@ -46,20 +46,23 @@ function normalizeNasaItem(item, categoryHint = null) {
     metadata: {
       title,
       categories,
-      width: 2160,
-      height: 3840,
-      orientation: "portrait",
+      width: null, // NASA Images API does not report dimensions; do not fabricate
+      height: null,
+      orientation: "unknown",
       dominantColor: "#0E1726",
       tags,
     },
-    moderation: {
-      status: "approved",
-      qualityScore: 1,
-      contentClassification: [],
-    },
+    moderation: { status: "pending", qualityScore: 0, contentClassification: [] },
   };
 
-  return evaluateWallpaperCandidate(candidate).approved ? candidate : null;
+  const verdict = evaluateWallpaperCandidate(candidate);
+  if (!verdict.approved) return null;
+  candidate.moderation = {
+    status: "approved",
+    qualityScore: verdict.qualityScore,
+    contentClassification: [],
+  };
+  return candidate;
 }
 
 export const nasaAdapter = {
