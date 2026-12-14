@@ -16,10 +16,25 @@ function retryDelayMs(response, attempt) {
 }
 
 /**
- * Shared provider fetch: timeout, one retry on 429/5xx (honouring a
- * capped Retry-After), provider-named errors. Error messages carry the
- * provider name and status only — never upstream bodies or URLs with
- * credentials — so routes can log them without leaking internals.
+ * Shared provider fetch: timeout, one retry on 429/5xx only
+ * (honouring a capped Retry-After), provider-named errors.
+ *
+ * A timeout/abort/network failure is NEVER retried: live testing
+ * (2026-12-15) showed providers hitting the 8s timeout being
+ * retried into a second 8s wait, pushing /v1/discover to 16-29s —
+ * past the app's 12s request timeout. A provider that could not
+ * answer in 8s will not be rescued by asking again immediately;
+ * the aggregation deadline returns partial results instead. Only
+ * an explicit 429/5xx response (the provider answered and asked
+ * for / may accept a retry) is retried once.
+ *
+ * `signal` is the aggregation deadline's AbortSignal: when it
+ * fires the in-flight fetch is cancelled rather than left running
+ * after the response has already been sent without it.
+ *
+ * Error messages carry the provider name and status only — never
+ * upstream bodies or URLs with credentials — so routes can log
+ * them without leaking internals.
  */
 export async function fetchJson(
   provider,
@@ -27,6 +42,7 @@ export async function fetchJson(
   {
     headers = {},
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    signal = null,
     fetchImpl = fetch,
     sleepImpl = sleep,
   } = {},
@@ -35,21 +51,20 @@ export async function fetchJson(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let response;
     try {
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
       response = await fetchImpl(url, {
         headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...headers },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal:
+          signal && typeof AbortSignal.any === "function"
+            ? AbortSignal.any([timeoutSignal, signal])
+            : timeoutSignal,
       });
     } catch (error) {
-      lastError = new Error(
+      throw new Error(
         error?.name === "TimeoutError" || error?.name === "AbortError"
           ? `${provider} API error: timed out after ${timeoutMs}ms`
           : `${provider} API error: request failed`,
       );
-      if (attempt === 0) {
-        await sleepImpl(retryDelayMs(null, attempt));
-        continue;
-      }
-      throw lastError;
     }
 
     if (response.ok) {
@@ -128,13 +143,14 @@ export function createProvider({
   mapItem,
   recordDownload = null,
 }) {
-  async function run(buildUrl, { query, category, categoryFromQuery, page, pageSize, env }) {
+  async function run(buildUrl, { query, category, categoryFromQuery, page, pageSize, env, signal }) {
     if (isConfigured && !isConfigured(env)) {
       return [];
     }
     const url = buildUrl({ query, category, page, pageSize, env });
     const json = await fetchJson(name, url, {
       headers: headers ? headers(env) : {},
+      signal,
     });
     const items = extractItems(json) || [];
     return items
@@ -146,13 +162,13 @@ export function createProvider({
     name,
     ...(isConfigured ? { isConfigured } : {}),
 
-    search({ query, category = null, categoryFromQuery = false, page = 1, pageSize = 20, env } = {}) {
-      return run(buildSearchUrl, { query, category, categoryFromQuery, page, pageSize, env });
+    search({ query, category = null, categoryFromQuery = false, page = 1, pageSize = 20, env, signal = null } = {}) {
+      return run(buildSearchUrl, { query, category, categoryFromQuery, page, pageSize, env, signal });
     },
 
-    getPopular({ page = 1, pageSize = 20, env } = {}) {
+    getPopular({ page = 1, pageSize = 20, env, signal = null } = {}) {
       if (buildPopularUrl) {
-        return run(buildPopularUrl, { page, pageSize, env });
+        return run(buildPopularUrl, { page, pageSize, env, signal });
       }
       return run(buildSearchUrl, {
         query: popularQuery,
@@ -161,6 +177,7 @@ export function createProvider({
         page,
         pageSize,
         env,
+        signal,
       });
     },
 

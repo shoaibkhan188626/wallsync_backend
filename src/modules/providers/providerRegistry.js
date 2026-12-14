@@ -144,65 +144,199 @@ export const MAX_PER_PROVIDER_FILTERED = 30;
 export const MAX_COLOR_EXTRACTIONS = 64;
 export const COLOR_EXTRACTION_CONCURRENCY = 8;
 
+// Latency budget (live testing 2026-12-15): the app times requests
+// out at 12s, but a discover request took 16-29s when slow
+// providers hit their 8s timeout (and were retried) and colour
+// extraction then ran unbounded batches of 3s thumbnail fetches.
+// Aggregation now has one overall deadline: providers that have
+// not answered by the provider-phase cutoff are dropped (their
+// fetches are aborted) and the page is built from whoever did
+// answer; tone/colour extraction then classifies what fits in
+// the remaining budget. The result is an honest partial page
+// (flagged `partial`, short cache TTL) instead of a client
+// timeout with no page at all. Filtered requests reserve part of
+// the budget for extraction so a slow provider cannot starve it;
+// if providers answer fast, extraction gets the whole remainder.
+export const AGGREGATION_DEADLINE_MS = 6000;
+export const EXTRACTION_RESERVE_MS = 2000;
+// Filtered requests only: once this much of the deadline has
+// passed and the pool already holds at least twice a page of
+// candidates, remaining stragglers are cut instead of letting
+// them consume the extraction budget. Waiting the full provider
+// budget for one dead provider starved extraction in live
+// testing (amoled yield 5/20); the pool in hand was already
+// enough to classify.
+export const FILTERED_STRAGGLER_CUTOFF_MS = 2000;
+
+/** One-line provider error log: provider id + reason, no stack. */
+export function logProviderError(providerName, reason) {
+  const message = String(reason?.message || reason || "unknown error")
+    .replace(/\s+/g, " ")
+    .slice(0, 200);
+  console.error(`[provider:${providerName}] ${message}`);
+}
+
 /**
- * Extract colours in pool order (bounded concurrency, staged so we
- * stop as soon as the page is full) and keep only tone/color
- * matches. Unknown colour (extraction failed/unsupported) is
- * excluded. hasMore stays honest: true only when more matches were
- * found than the page returned — a short filtered page reports
- * hasMore false even though a later provider page might match.
+ * Extract colours in pool order (bounded concurrency, continuous:
+ * a slow thumbnail occupies only its own slot, it does not stall
+ * a whole batch) and keep only tone/color matches. Unknown colour
+ * (extraction failed/unsupported/not reached within budget) is
+ * excluded — never padded with non-matching or unknown items.
+ * hasMore stays honest: true only when more matches were found
+ * than the page returned.
+ *
+ * `budgetMs` (null = unbounded, direct/test callers) bounds the
+ * extraction phase: launching stops at the deadline, each
+ * extraction's fetch timeout is capped at the remaining budget,
+ * and whatever has been classified by then is returned with
+ * `colorStats.budgetExhausted` set when unexamined pool items
+ * remained. Extracted colours are cached by populateColor
+ * (isolate + KV), so a partial page warms the next request.
+ * Matches are returned in pool order regardless of completion
+ * order.
  */
 export async function filterPoolByToneColor(
   pool,
-  { tone = "all", color = null, pageSize = 20, env = null, populateColor = populateDominantColor } = {},
+  {
+    tone = "all",
+    color = null,
+    pageSize = 20,
+    env = null,
+    populateColor = populateDominantColor,
+    budgetMs = null,
+  } = {},
 ) {
-  const matches = [];
+  const deadlineAt = budgetMs === null ? null : Date.now() + budgetMs;
+  const remainingMs = () =>
+    deadlineAt === null ? null : deadlineAt - Date.now();
+
+  const matches = []; // { index, item }
   let examined = 0;
   let known = 0;
   let extractions = 0;
-  for (
-    let start = 0;
-    start < pool.length && matches.length <= pageSize;
-    start += COLOR_EXTRACTION_CONCURRENCY
-  ) {
-    const batch = [];
-    for (
-      let i = start;
-      i < Math.min(start + COLOR_EXTRACTION_CONCURRENCY, pool.length);
-      i += 1
-    ) {
-      const item = pool[i];
-      const supplied = normalizeHexColor(item?.metadata?.dominantColor);
-      if (!supplied) {
-        if (extractions >= MAX_COLOR_EXTRACTIONS) continue;
-        extractions += 1;
-      }
-      batch.push(item);
+  let nextIndex = 0;
+  let budgetExhausted = false;
+
+  await new Promise((resolve) => {
+    let inFlight = 0;
+    let finished = false;
+    let deadlineTimer = null;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      resolve();
+    };
+
+    if (deadlineAt !== null) {
+      deadlineTimer = setTimeout(() => {
+        // Pool items never launched, or extractions still in
+        // flight at the deadline, mean the page is partial.
+        if (nextIndex < pool.length || inFlight > 0) {
+          budgetExhausted = true;
+        }
+        finish();
+      }, Math.max(0, budgetMs));
     }
-    // Empty batch = extraction cap reached for these items; keep
-    // scanning, later items may carry a provider-supplied colour.
-    if (batch.length === 0) continue;
-    // populateColor never throws by contract (null on failure), but
-    // a throwing override must not take the whole feed down either.
-    const colors = await Promise.all(
-      batch.map((item) =>
+
+    const launch = () => {
+      while (
+        !finished &&
+        inFlight < COLOR_EXTRACTION_CONCURRENCY &&
+        matches.length <= pageSize &&
+        nextIndex < pool.length
+      ) {
+        const index = nextIndex;
+        const item = pool[index];
+        const supplied = normalizeHexColor(item?.metadata?.dominantColor);
+        const remaining = remainingMs();
+        nextIndex += 1;
+        if (!supplied && remaining !== null && remaining <= 0) {
+          // Budget spent: skip uncoloured items (unknown colour
+          // is excluded, never padded in) but keep scanning —
+          // later provider-supplied colours are still free.
+          budgetExhausted = true;
+          continue;
+        }
+        if (supplied) {
+          // Provider-supplied colour (Unsplash) is free: classify
+          // synchronously, no extraction slot, no budget spent.
+          examined += 1;
+          known += 1;
+          if (item?.metadata) item.metadata.dominantColor = supplied;
+          if (matchesToneColor(supplied, tone, color)) {
+            matches.push({ index, item });
+          }
+          continue;
+        }
+        if (extractions >= MAX_COLOR_EXTRACTIONS) {
+          // Cap reached for uncoloured items; keep scanning,
+          // later items may carry a provider-supplied colour.
+          continue;
+        }
+        extractions += 1;
+        inFlight += 1;
+        // populateColor never throws by contract (null on
+        // failure), but a throwing override must not take the
+        // whole feed down either. Its fetch timeout is capped at
+        // the remaining budget so in-flight extractions abort at
+        // the deadline instead of running past the response.
         Promise.resolve()
-          .then(() => populateColor(item, { env }))
-          .catch(() => null),
-      ),
-    );
-    batch.forEach((item, idx) => {
-      examined += 1;
-      const hex = normalizeHexColor(colors[idx] ?? item?.metadata?.dominantColor);
-      if (item?.metadata) item.metadata.dominantColor = hex;
-      if (hex) known += 1;
-      if (matchesToneColor(hex, tone, color)) matches.push(item);
-    });
-  }
+          .then(() =>
+            populateColor(item, {
+              env,
+              ...(remaining === null ? {} : { timeoutMs: remaining }),
+            }),
+          )
+          .catch(() => null)
+          .then((colorValue) => {
+            inFlight -= 1;
+            if (finished) return; // classified after the deadline
+            examined += 1;
+            const hex = normalizeHexColor(
+              colorValue ?? item?.metadata?.dominantColor,
+            );
+            if (item?.metadata) item.metadata.dominantColor = hex;
+            if (hex) known += 1;
+            if (matchesToneColor(hex, tone, color)) {
+              matches.push({ index, item });
+            }
+            if (matches.length > pageSize) {
+              // Page plus one extra in hand: return now rather
+              // than waiting on slow in-flight thumbnails. They
+              // finish (or abort at their budget cap) in the
+              // background and still populate the colour cache.
+              finish();
+              return;
+            }
+            launch();
+          });
+      }
+      if (
+        matches.length > pageSize ||
+        (inFlight === 0 && nextIndex >= pool.length)
+      ) {
+        finish();
+      }
+    };
+
+    launch();
+  });
+
+  matches.sort((a, b) => a.index - b.index);
   return {
-    items: matches.slice(0, pageSize),
+    items: matches.slice(0, pageSize).map((match) => match.item),
     hasMore: matches.length > pageSize,
-    colorStats: { pool: pool.length, examined, known, matched: matches.length, extractions },
+    partial: budgetExhausted,
+    colorStats: {
+      pool: pool.length,
+      examined,
+      known,
+      matched: matches.length,
+      extractions,
+      budgetExhausted,
+    },
   };
 }
 
@@ -221,12 +355,14 @@ export async function aggregateFromProviders({
   // Test seams; production callers never pass these.
   adaptersOverride = null,
   populateColor = populateDominantColor,
+  deadlineMs = AGGREGATION_DEADLINE_MS,
 }) {
   const adapters = adaptersOverride || getActiveAdapters(env, provider);
   if (adapters.length === 0) {
-    return { items: [], hasMore: false, errors: [] };
+    return { items: [], hasMore: false, errors: [], partial: false };
   }
 
+  const startedAt = Date.now();
   const filtering = (tone && tone !== "all") || Boolean(color);
   // Ask each provider for its share of one page plus one extra item
   // overall, so hasMore can be answered from items actually in hand.
@@ -244,52 +380,160 @@ export async function aggregateFromProviders({
       )
     : Math.max(1, Math.ceil((pageSize + 1) / adapters.length));
 
+  // Provider phase cutoff: the whole deadline unfiltered; when
+  // filtering, leave EXTRACTION_RESERVE_MS of the deadline for
+  // colour extraction. A single-provider request gets the same
+  // budget — it either answers in time or the page is partial.
+  const extractionReserveMs = Math.min(
+    EXTRACTION_RESERVE_MS,
+    Math.floor(deadlineMs / 3),
+  );
+  const providerBudgetMs = filtering
+    ? Math.max(0, deadlineMs - extractionReserveMs)
+    : deadlineMs;
+  const providerAbort = new AbortController();
+
   // Seeded refresh fetches a deeper provider page; pagination within
   // one seed stays stable because the offset is fixed for that seed.
   const effectivePage = page + seedPageOffset(seed);
-  const settled = await Promise.allSettled(
-    adapters.map((adapter) =>
-      mode === "search"
-        ? adapter.search({
-            query: query || category || "wallpaper",
-            category,
-            categoryFromQuery,
-            page: effectivePage,
-            pageSize: perProviderLimit,
-            env,
-          })
-        : adapter.getPopular({
-            page: effectivePage,
-            pageSize: perProviderLimit,
-            env,
-          }),
-    ),
-  );
+  // Track each provider's settlement as it happens so that, if the
+  // deadline fires, whoever already answered can be collected
+  // synchronously. The tracking handlers also mean a provider
+  // dropped at the deadline rejecting later (abort) is expected,
+  // not an unhandled rejection.
+  const states = adapters.map(() => ({ status: "pending" }));
+  const adapterPromises = adapters.map((adapter, idx) => {
+    let promise;
+    try {
+      promise = Promise.resolve(
+        mode === "search"
+          ? adapter.search({
+              query: query || category || "wallpaper",
+              category,
+              categoryFromQuery,
+              page: effectivePage,
+              pageSize: perProviderLimit,
+              env,
+              signal: providerAbort.signal,
+            })
+          : adapter.getPopular({
+              page: effectivePage,
+              pageSize: perProviderLimit,
+              env,
+              signal: providerAbort.signal,
+            }),
+      );
+    } catch (error) {
+      promise = Promise.reject(error);
+    }
+    promise.then(
+      (value) => {
+        states[idx] = { status: "fulfilled", value };
+      },
+      (reason) => {
+        states[idx] = { status: "rejected", reason };
+      },
+    );
+    return promise;
+  });
+
+  // Wait for every provider, but no longer than the provider
+  // budget: whoever has answered by then forms the pool. The
+  // deadline timer aborts in-flight provider fetches as it fires.
+  // Filtered requests also cut stragglers early once the pool in
+  // hand is sufficient (see FILTERED_STRAGGLER_CUTOFF_MS).
+  let providerTimer = null;
+  let stragglerTimer = null;
+  const settled = await Promise.race([
+    Promise.allSettled(adapterPromises),
+    new Promise((resolve) => {
+      const cut = () => {
+        providerAbort.abort();
+        resolve(null);
+      };
+      providerTimer = setTimeout(cut, providerBudgetMs);
+      if (filtering && adapters.length > 1) {
+        const poolThreshold = (pageSize + 1) * 2;
+        stragglerTimer = setInterval(() => {
+          if (Date.now() - startedAt < FILTERED_STRAGGLER_CUTOFF_MS) {
+            return;
+          }
+          const poolSize = states.reduce(
+            (sum, state) =>
+              sum + (state.status === "fulfilled" ? state.value.length : 0),
+            0,
+          );
+          const pending = states.some((state) => state.status === "pending");
+          if (pending && poolSize >= poolThreshold) cut();
+        }, 250);
+        stragglerTimer.unref?.();
+      }
+    }),
+  ]);
+  clearTimeout(providerTimer);
+  if (stragglerTimer) clearInterval(stragglerTimer);
 
   const buckets = [];
   const errors = [];
-  settled.forEach((result, idx) => {
-    const adapterName = adapters[idx].name;
-    if (result.status === "fulfilled") {
-      buckets.push(result.value);
-    } else {
-      // Log detail server-side; clients only learn which provider failed.
-      console.error(`[provider:${adapterName}]`, result.reason);
-      errors.push({ provider: adapterName, message: "Provider request failed" });
-    }
-  });
+  let partial = false;
+  if (settled === null) {
+    partial = true;
+    // Collect whoever already answered; name the rest as timed
+    // out. Their fetches were aborted by providerAbort above.
+    states.forEach((result, idx) => {
+      const adapterName = adapters[idx].name;
+      if (result.status === "fulfilled") {
+        buckets.push(result.value);
+      } else if (result.status === "rejected") {
+        logProviderError(adapterName, result.reason);
+        errors.push({ provider: adapterName, message: "Provider request failed" });
+      } else {
+        logProviderError(
+          adapterName,
+          new Error(
+            `${adapterName} API error: cut at ${Date.now() - startedAt}ms by aggregation deadline`,
+          ),
+        );
+        errors.push({ provider: adapterName, message: "Provider request timed out" });
+      }
+    });
+  } else {
+    settled.forEach((result, idx) => {
+      const adapterName = adapters[idx].name;
+      if (result.status === "fulfilled") {
+        buckets.push(result.value);
+      } else {
+        // Log one concise line server-side; clients only learn
+        // which provider failed.
+        logProviderError(adapterName, result.reason);
+        errors.push({ provider: adapterName, message: "Provider request failed" });
+      }
+    });
+  }
 
   if (!filtering) {
     const { items, hasMore } = interleaveAndPaginate(buckets, pageSize, seed);
-    return { items, hasMore, errors };
+    return { items, hasMore, errors, partial };
   }
   const pool = interleaveBuckets(buckets, seed);
-  const { items, hasMore, colorStats } = await filterPoolByToneColor(pool, {
-    tone,
-    color,
-    pageSize,
-    env,
-    populateColor,
-  });
-  return { items, hasMore, errors, colorStats };
+  const extractionBudgetMs = Math.max(
+    0,
+    deadlineMs - (Date.now() - startedAt),
+  );
+  const { items, hasMore, colorStats, partial: extractionPartial } =
+    await filterPoolByToneColor(pool, {
+      tone,
+      color,
+      pageSize,
+      env,
+      populateColor,
+      budgetMs: extractionBudgetMs,
+    });
+  return {
+    items,
+    hasMore,
+    errors,
+    partial: partial || extractionPartial,
+    colorStats,
+  };
 }

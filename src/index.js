@@ -54,13 +54,17 @@ app.use("/v1/*", async (c, next) => {
 
 app.get("/health", (c) => jsonSuccess(c, { status: "ok" }));
 
-function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds) {
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false) {
   const jobs = [
     setCachedJson(
       c.env,
       cacheKey,
-      { items, hasMore },
-      items.length > 0 ? ttlSeconds : CACHE_TTL_SECONDS.EMPTY,
+      { items, hasMore, ...(partial ? { partial: true } : {}) },
+      // A partial page (aggregation deadline cut a provider or
+      // colour extraction) or an empty page is cached only
+      // briefly, so a degraded result does not stick for the
+      // full feed TTL while providers recover / colours warm.
+      items.length > 0 && !partial ? ttlSeconds : CACHE_TTL_SECONDS.EMPTY,
     ),
   ];
   if (items.length > 0) {
@@ -73,13 +77,17 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds) {
   );
 }
 
-function feedResponse(c, { items, hasMore, cached, page, pageSize, errors }) {
+function feedResponse(c, { items, hasMore, cached, page, pageSize, errors, partial }) {
   return jsonSuccess(c, items, {
     cached,
     page,
     pageSize,
     count: items.length,
     hasMore: Boolean(hasMore),
+    // Present only when the aggregation deadline cut the page
+    // short (slow provider dropped / extraction budget spent);
+    // the items returned are real matches, just maybe fewer.
+    ...(partial ? { partial: true } : {}),
     ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
   });
 }
@@ -106,6 +114,10 @@ app.get("/v1/discover", async (c) => {
   const { seed } = parsedSeed;
   const { tone, color } = toneColor;
 
+  // `provider` (all|nasa|openverse|wikimedia|unsplash|artic|
+  // inaturalist|smithsonian, validated in parseFilters, unknown
+  // is a 400) selects a single adapter and is part of the cache
+  // key; it composes with category/seed/tone/color below.
   // Unfiltered/unseeded key is unchanged (existing cached feed
   // keeps working); seed/tone/color each extend the key so a
   // filtered or refreshed request is never served another page.
@@ -121,7 +133,7 @@ app.get("/v1/discover", async (c) => {
   }
 
   const mode = category !== "all" ? "search" : "popular";
-  const { items, hasMore, errors } = await aggregateFromProviders({
+  const { items, hasMore, errors, partial } = await aggregateFromProviders({
     env: c.env,
     mode,
     provider,
@@ -135,8 +147,9 @@ app.get("/v1/discover", async (c) => {
     color,
   });
 
-  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.FEED);
-  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors });
+  const isPartial = Boolean(partial) || errors.length > 0;
+  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.FEED, isPartial);
+  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors, partial: isPartial });
 });
 
 app.get("/v1/search", async (c) => {
@@ -180,7 +193,7 @@ app.get("/v1/search", async (c) => {
     return feedResponse(c, { ...cached, cached: true, page, pageSize });
   }
 
-  const { items, hasMore, errors } = await aggregateFromProviders({
+  const { items, hasMore, errors, partial } = await aggregateFromProviders({
     env: c.env,
     mode: "search",
     provider,
@@ -193,8 +206,9 @@ app.get("/v1/search", async (c) => {
     color,
   });
 
-  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.SEARCH);
-  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors });
+  const isPartial = Boolean(partial) || errors.length > 0;
+  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.SEARCH, isPartial);
+  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors, partial: isPartial });
 });
 
 // Reserved behaviour: download route unchanged (see unsplashAdapter note).
