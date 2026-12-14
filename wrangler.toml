@@ -3,14 +3,30 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 [vars]
+# NOTE: ENVIRONMENT is not read by the Worker code yet, and the deploy
+# script does not change it. Flip it manually if/when code starts
+# branching on it.
 ENVIRONMENT = "development"
 MIN_TARGET_WIDTH = "1440"
 MIN_TARGET_HEIGHT = "2560"
 
-# Bindings intentionally left commented: enabling them without real IDs
-# breaks deploy. Create the resources, paste the IDs, then uncomment.
-# Until then cache/upsert no-op (env.DB / env.CACHE absent) by design.
-# Create these in Cloudflare Dashboard or via CLI (`wrangler d1 create wallsync-db` & `wrangler kv namespace create WALLSYNC_CACHE`)
+# =====================================================================
+# DEPLOY PREP - placeholders, NOT real IDs. Do not invent IDs here.
+#
+# The bindings below stay commented out until the real Cloudflare
+# resources exist: enabling them with placeholder IDs breaks deploy,
+# and until then cache/catalog upsert no-op (env.DB / env.CACHE
+# absent) by design.
+#
+# Run scripts/deploy.ps1 (see README "Deployment"): it creates the
+# D1 database `wallsync-db` and KV namespace `WALLSYNC_CACHE` if they
+# are missing, replaces the placeholder IDs below with the real
+# ones, and uncomments these two blocks. IDs are not
+# secrets, so commit the patched file. To do it by hand instead:
+#   npx wrangler d1 create wallsync-db
+#   npx wrangler kv namespace create WALLSYNC_CACHE
+# then paste the returned IDs over the placeholders and uncomment.
+# =====================================================================
 # [[d1_databases]]
 # binding = "DB"
 # database_name = "wallsync-db"
