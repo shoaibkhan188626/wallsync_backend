@@ -34,7 +34,7 @@ function mapNasaItem(item, categoryHint = null, categoryFromQuery = false) {
       categories: extractCategories(tags, categoryHint, { explicitFromQuery: categoryFromQuery }),
       width: null,
       height: null,
-      dominantColor: "#0E1726",
+      dominantColor: null, // no provider colour; extracted lazily when filtering
       tags,
     },
   });

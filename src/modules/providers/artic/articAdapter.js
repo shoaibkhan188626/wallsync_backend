@@ -49,7 +49,7 @@ export function mapArticItem(item, categoryHint = null, categoryFromQuery = fals
       }),
       width: Number(item.thumbnail?.width) || null,
       height: Number(item.thumbnail?.height) || null,
-      dominantColor: "#1A1712",
+      dominantColor: null, // no provider colour; extracted lazily when filtering
       tags,
     },
   });

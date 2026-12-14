@@ -1,4 +1,5 @@
 import { SUPPORTED_PROVIDERS, WALLPAPER_CATEGORIES } from "./constants.js";
+import { TONES, COLOR_FILTERS } from "../modules/color/colorMath.js";
 
 export const MAX_QUERY_LENGTH = 100;
 export const MAX_PAGE = 100;
@@ -61,4 +62,27 @@ export function parseSeed(query) {
     };
   }
   return { seed: raw };
+}
+
+/**
+ * Optional tone/color filters (Phase B). Absent tone means "all"
+ * and absent color means no colour filter — both unfiltered, the
+ * pre-Phase-B behaviour. Present values must be exact allowlist
+ * members (case-insensitive); anything else, including empty, is a
+ * 400, never silently ignored, so a malformed client cannot poison
+ * cache keys or believe it filtered when it did not.
+ */
+export function parseToneColor(query) {
+  const rawTone = query("tone");
+  const rawColor = query("color");
+  const tone = rawTone === undefined ? "all" : String(rawTone).toLowerCase();
+  const color =
+    rawColor === undefined ? null : String(rawColor).toLowerCase();
+  if (!TONES.includes(tone)) {
+    return { error: `Unsupported tone: ${tone}` };
+  }
+  if (color !== null && !COLOR_FILTERS.includes(color)) {
+    return { error: `Unsupported color: ${color}` };
+  }
+  return { tone, color };
 }

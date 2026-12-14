@@ -1,5 +1,6 @@
 import { evaluateWallpaperCandidate } from "../moderation/qualityFilter.js";
 import { USER_AGENT } from "../../shared/constants.js";
+import { normalizeHexColor } from "../color/colorMath.js";
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const MAX_RETRY_AFTER_MS = 2000;
@@ -83,6 +84,8 @@ export function buildWallpaper({ id, source, license, metadata }) {
     license,
     metadata: {
       ...metadata,
+      // Honest colour or null; never a per-provider placeholder.
+      dominantColor: normalizeHexColor(metadata?.dominantColor),
       width,
       height,
       orientation:

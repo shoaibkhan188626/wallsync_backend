@@ -7,6 +7,7 @@ import {
   parseFilters,
   parseSearchQuery,
   parseSeed,
+  parseToneColor,
 } from "./shared/validation.js";
 import { createRateLimiter, RATE_LIMIT } from "./shared/rateLimit.js";
 import {
@@ -96,15 +97,24 @@ app.get("/v1/discover", async (c) => {
   if (parsedSeed.error) {
     return jsonError(c, "INVALID_SEED", parsedSeed.error, 400);
   }
+  const toneColor = parseToneColor((k) => c.req.query(k));
+  if (toneColor.error) {
+    return jsonError(c, "INVALID_FILTER", toneColor.error, 400);
+  }
   const { page, pageSize } = pagination;
   const { provider, category } = filters;
   const { seed } = parsedSeed;
+  const { tone, color } = toneColor;
 
-  // Unseeded key is unchanged (existing cached feed keeps working);
-  // a seeded refresh is never served the unseeded cached page.
-  const cacheKey = seed
-    ? `discover:${provider}:${category}:p${page}:s${pageSize}:seed:${seed}`
-    : `discover:${provider}:${category}:p${page}:s${pageSize}`;
+  // Unfiltered/unseeded key is unchanged (existing cached feed
+  // keeps working); seed/tone/color each extend the key so a
+  // filtered or refreshed request is never served another page.
+  const filterKey =
+    tone !== "all" || color ? `:tone:${tone}:color:${color || "any"}` : "";
+  const cacheKey =
+    `discover:${provider}:${category}:p${page}:s${pageSize}` +
+    (seed ? `:seed:${seed}` : "") +
+    filterKey;
   const cached = await getCachedJson(c.env, cacheKey);
   if (cached) {
     return feedResponse(c, { ...cached, cached: true, page, pageSize });
@@ -121,6 +131,8 @@ app.get("/v1/discover", async (c) => {
     page,
     pageSize,
     seed,
+    tone,
+    color,
   });
 
   cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.FEED);
@@ -140,8 +152,13 @@ app.get("/v1/search", async (c) => {
   if (parsedQuery.error) {
     return jsonError(c, "INVALID_QUERY", parsedQuery.error, 400);
   }
+  const toneColor = parseToneColor((k) => c.req.query(k));
+  if (toneColor.error) {
+    return jsonError(c, "INVALID_FILTER", toneColor.error, 400);
+  }
   const { page, pageSize } = pagination;
   const { provider, category } = filters;
+  const { tone, color } = toneColor;
   const query = parsedQuery.q;
 
   if (!query && category === "all") {
@@ -153,7 +170,11 @@ app.get("/v1/search", async (c) => {
     );
   }
 
-  const cacheKey = `search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}`;
+  const filterKey =
+    tone !== "all" || color ? `:tone:${tone}:color:${color || "any"}` : "";
+  const cacheKey =
+    `search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
+    filterKey;
   const cached = await getCachedJson(c.env, cacheKey);
   if (cached) {
     return feedResponse(c, { ...cached, cached: true, page, pageSize });
@@ -168,6 +189,8 @@ app.get("/v1/search", async (c) => {
     categoryFromQuery: false,
     page,
     pageSize,
+    tone,
+    color,
   });
 
   cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.SEARCH);

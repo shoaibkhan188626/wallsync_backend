@@ -78,7 +78,7 @@ export function mapSmithsonianItem(
       // Real dimensions from the media block; never fabricated.
       width: Number(media.width) || null,
       height: Number(media.height) || null,
-      dominantColor: "#16161C",
+      dominantColor: null, // no provider colour; extracted lazily when filtering
       tags,
     },
   });

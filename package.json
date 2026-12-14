@@ -11,7 +11,8 @@
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
-    "hono": "^4.11.4"
+    "hono": "^4.11.4",
+    "jpeg-js": "^0.4.4"
   },
   "devDependencies": {
     "wrangler": "^4.54.0"

@@ -10,8 +10,8 @@ licence-checked feed for the WallSync app.
 | Route | Notes |
 |---|---|
 | `GET /health` | `{ status: "ok" }` |
-| `GET /v1/discover?category=&provider=&page=&pageSize=` | Popular feed, or category feed |
-| `GET /v1/search?q=&category=&provider=&page=&pageSize=` | Search; `q` or category required |
+| `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=` | Popular feed, or category feed |
+| `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=` | Search; `q` or category required |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
 
 Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } }`.
@@ -21,7 +21,26 @@ returned; there is no invented `total`. Errors:
 
 Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian`,
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
+`tone` ∈ `all|dark|amoled`, `color` ∈ `black|white|red|orange|yellow|green|blue|purple|pink`,
 `page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars. Invalid input is a 400.
+
+Tone/colour filters: absent `tone` (or `tone=all`) and absent `color`
+mean unfiltered. When either filter is active the backend overfetches
+a 4x provider pool, lazily extracts each candidate's real colour, and
+returns only matches (tone AND color); unknown colours are excluded
+and a rare colour honestly returns a short page with `hasMore: false`.
+`metadata.dominantColor` is either provider-supplied (Unsplash
+`color`) or extracted server-side as the mean colour of a small
+provider thumbnail (JPEG via jpeg-js, PNG via DecompressionStream;
+https-only, 3s timeout, 512KB cap) — or `null` when unknown. It is
+never a hardcoded placeholder. Extraction only runs for filtered
+requests, so unfiltered items usually carry `dominantColor: null`
+(Unsplash excepted); extracted colours are cached per wallpaper id
+(isolate memory, plus KV for 7 days when the `CACHE` binding exists).
+Thresholds: `dark` = relative luminance ≤ 0.15, `amoled` = luminance
+≤ 0.04 with low chroma; colour buckets are hue ranges with a
+saturation floor, pink is light red/magenta, and achromatic colours
+only match `black`/`white`. See `src/modules/color/`.
 
 Rate limit: 60 requests/minute/IP on `/v1/*` (in-memory per isolate;
 move behind KV when bindings exist). CORS is off by default (native
