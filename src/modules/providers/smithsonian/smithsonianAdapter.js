@@ -45,9 +45,13 @@ export function mapSmithsonianItem(
   }
   const originalUrl = media.content;
   // media.thumbnail is a 90px IDS derivative (.../deliveryService/id/<id>/90);
-  // the same URL with an 800 suffix serves a usable preview.
+  // the suffix is the max dimension, not the width. Live check
+  // 2026-12-15 on the fixture record (6896x8960): /800 served
+  // 616x800 (55KB, soft on a details screen), /1280 served
+  // 985x1280 (123KB), and the unsuffixed original is itself
+  // capped at 1539x2000 (278KB). Preview at /1280.
   const previewUrl = media.thumbnail
-    ? media.thumbnail.replace(/\/\d+$/, "/800")
+    ? media.thumbnail.replace(/\/\d+$/, "/1280")
     : originalUrl;
   const artist = (row.content?.freetext?.name || []).find(
     (entry) => entry?.label === "Artist",

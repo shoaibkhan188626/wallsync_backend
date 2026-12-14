@@ -39,6 +39,12 @@ export function mapInaturalistItem(
     return null;
   }
   const licenseCode = String(photo.license_code).toLowerCase();
+  // Quality audit 2026-12-15, live sample: "large" is a 1024px
+  // max-dimension rendition (705-779px wide for portrait photos)
+  // and "original" is the native file (1200-1557px wide,
+  // 0.85-4MB). There is no intermediate rendition, so preview
+  // stays "large" — soft-ish full-screen, but previewing the
+  // original would put multi-MB files in the feed.
   const previewUrl = photoSizeUrl(photo.url, "large");
   const originalUrl = photoSizeUrl(photo.url, "original");
   const taxon = observation.taxon || {};

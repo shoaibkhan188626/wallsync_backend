@@ -152,12 +152,12 @@ const SMITHSONIAN_ROW = {
   },
 };
 
-test("smithsonian: CC0 media maps with 800px preview derivative", () => {
+test("smithsonian: CC0 media maps with 1280px preview derivative", () => {
   const wallpaper = mapSmithsonianItem(SMITHSONIAN_ROW);
   assert.ok(wallpaper);
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://ids.si.edu/ids/deliveryService/id/ark:/65665/m31d4da985f0564840abbf2e5ee2f1efc2/800",
+    "https://ids.si.edu/ids/deliveryService/id/ark:/65665/m31d4da985f0564840abbf2e5ee2f1efc2/1280",
   );
   assert.equal(
     wallpaper.source.originalUrl,

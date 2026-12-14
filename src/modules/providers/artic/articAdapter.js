@@ -22,6 +22,14 @@ export function mapArticItem(item, categoryHint = null, categoryFromQuery = fals
   if (!item?.id || !item?.image_id || item.is_public_domain !== true) {
     return null;
   }
+  // Quality audit 2026-12-15, live: 843 and 1686 are the ONLY
+  // widths the AIC IIIF service serves — 1080/1280/1920/2160,
+  // full, max and pct:50 all returned HTTP 403, whatever the
+  // artwork's native size (samples up to 19848x24629). So the
+  // 1686px original (~1MB sample) is the ceiling, not a choice;
+  // do not "fix" this to 2160. The 843px preview (~200KB sample)
+  // is sharp on a grid card and slightly soft full-screen, which
+  // is the trade-off against previewing the 1686px file in-feed.
   const previewUrl = `${IIIF_BASE}/${item.image_id}/full/843,/0/default.jpg`;
   const originalUrl = `${IIIF_BASE}/${item.image_id}/full/1686,/0/default.jpg`;
   const tags = [
