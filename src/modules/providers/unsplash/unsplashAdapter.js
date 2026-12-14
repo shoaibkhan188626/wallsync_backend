@@ -12,10 +12,41 @@ const UNSPLASH_API = "https://api.unsplash.com";
 // recordDownload behaviour are intentionally unchanged in the P1/P2
 // refactor. Only the search/popular plumbing moved onto the shared
 // factory; the mapping below is byte-equivalent in behaviour.
-function normalizeUnsplashPhoto(photo, categoryHint = null, categoryFromQuery = false) {
+// Quality audit 2026-12-15. No Unsplash key was available to the
+// audit, so this rests on Unsplash's documented imgix parameters,
+// not a live sample: urls.regular is w=1080&q=80, urls.full is the
+// native file at q=85 (multi-MB, slow to apply, no sharper on a
+// 1080x2400 screen than a sized rendition). Build both renditions
+// from urls.raw, the documented base URL; searchParams preserves
+// the ixid parameter Unsplash requires. Preview w=1080&q=85 (same
+// width as regular, fewer JPEG artefacts on the details screen);
+// original w=1600&q=90 with fit=max, which never upscales a photo
+// narrower than 1600px. downloadUrl/recordDownload below are
+// reserved behaviour and unchanged.
+function sizedUnsplashUrl(raw, width, quality) {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    url.searchParams.set("w", String(width));
+    url.searchParams.set("q", String(quality));
+    url.searchParams.set("fm", "jpg");
+    url.searchParams.set("fit", "max");
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeUnsplashPhoto(photo, categoryHint = null, categoryFromQuery = false) {
   const previewUrl =
-    photo?.urls?.regular || photo?.urls?.small || photo?.urls?.full;
-  const originalUrl = photo?.urls?.full || photo?.urls?.raw || previewUrl;
+    sizedUnsplashUrl(photo?.urls?.raw, 1080, 85) ||
+    photo?.urls?.regular ||
+    photo?.urls?.small ||
+    photo?.urls?.full;
+  const originalUrl =
+    sizedUnsplashUrl(photo?.urls?.raw, 1600, 90) ||
+    photo?.urls?.full ||
+    previewUrl;
 
   if (!photo?.id || !previewUrl) {
     return null;

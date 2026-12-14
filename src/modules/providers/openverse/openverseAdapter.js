@@ -8,10 +8,11 @@ const OPENVERSE_API = "https://api.openverse.org/v1/images/";
 // returns HTTP 424 for some Wikimedia-sourced items, which left those cards
 // blank in the app even though the original file loads fine. For originals
 // hosted on upload.wikimedia.org, derive Wikimedia's scaled thumbnail
-// instead. 960px is a standard Wikimedia thumb width (arbitrary widths such
-// as 1080px are rejected with HTTP 400). Filename encoding is preserved
-// exactly as it appears in the original URL.
-export function wikimediaThumbUrl(url) {
+// instead. 960px (preview) and 1920px (applied original) are standard
+// Wikimedia thumb widths; arbitrary widths such as 1080/1440/2560px are
+// rejected with HTTP 400 (verified live 2026-12-15). Filename encoding is
+// preserved exactly as it appears in the original URL.
+export function wikimediaThumbUrl(url, width = 960) {
   if (!url) return null;
   let parsed;
   try {
@@ -29,12 +30,49 @@ export function wikimediaThumbUrl(url) {
   // SVG/TIFF originals get a converted suffix, so leave those to the
   // Openverse thumbnail.
   if (!/\.(jpe?g|png|gif|webp)$/i.test(filename)) return null;
-  return `https://upload.wikimedia.org/wikipedia/${project}/thumb/${a}/${ab}/${filename}/960px-${filename}`;
+  return `https://upload.wikimedia.org/wikipedia/${project}/thumb/${a}/${ab}/${filename}/${width}px-${filename}`;
+}
+
+// Quality audit 2026-12-15, live sample: two non-Wikimedia hosts
+// serve a capped file no matter what the Openverse metadata
+// claims. Rawpixel originals are editor_1024 (actual 795x1024 vs
+// claimed 1980x2550; editor_1600/2048 are 404) and StockSnap
+// originals are 960w (actual 960x1440 vs claimed 3291x4936;
+// 1920w/2560w are 404). Their Openverse thumbnail is only 600px
+// wide, so previewing the capped original itself is sharper
+// (795-960px) for roughly 2-3x the thumbnail bytes (~160-310KB
+// vs ~55-110KB in the sample). Other hosts keep the thumbnail:
+// their originals can be genuinely multi-MB and would blow up
+// the feed. Metadata dimensions are left as reported; see the
+// PR notes on the gate trusting them.
+const CAPPED_PREVIEW_HOSTS = new Set([
+  "images.rawpixel.com",
+  "cdn.stocksnap.io",
+]);
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
 }
 
 export function mapOpenverseItem(item, categoryHint = null, categoryFromQuery = false) {
-  const previewUrl = wikimediaThumbUrl(item?.url) || item?.thumbnail || item?.url;
-  const originalUrl = item?.url || previewUrl;
+  const previewUrl =
+    wikimediaThumbUrl(item?.url) ||
+    (CAPPED_PREVIEW_HOSTS.has(hostOf(item?.url)) ? item?.url : null) ||
+    item?.thumbnail ||
+    item?.url;
+  // Wikimedia-sourced originals were the native file (up to
+  // 26.9MB in the live sample). Cap the applied rendition at the
+  // 1920px thumb bucket when the source is wider, JPEG only —
+  // same reasoning as the Wikimedia adapter.
+  const cappedOriginal =
+    Number(item?.width) > 1920 && /\.jpe?g($|\?)/i.test(item?.url || "")
+      ? wikimediaThumbUrl(item?.url, 1920)
+      : null;
+  const originalUrl = cappedOriginal || item?.url || previewUrl;
   if (!item?.id || !previewUrl) return null;
   const tags = Array.isArray(item.tags)
     ? item.tags.map((t) => (typeof t === "string" ? t : t?.name)).filter(Boolean)

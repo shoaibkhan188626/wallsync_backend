@@ -8,10 +8,39 @@ function stripHtml(raw = "") {
   return String(raw).replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function mapWikimediaPage(page, categoryHint = null, categoryFromQuery = false) {
+// Quality audit 2026-12-15, live sample: the preview thumb is an
+// actual 960px file (~460KB; iiurlwidth buckets up to standard
+// widths), sharp for the grid and near-sharp on details. But
+// originalUrl was the native file — 12-30MB in the sample, slow
+// and fragile to apply, no sharper on a 1080x2400 screen. Cap the
+// applied rendition at the 1920px thumb bucket when the source is
+// wider (960/1280/1920 are standard widths; 1024/1440/1600/2560
+// are rejected with HTTP 400, verified live; the 1920px sample was
+// 1920x1990, 1.8MB vs a 30.5MB native file). JPEG only: a 1920px
+// PNG thumb can outweigh the file it replaces. Metadata keeps the
+// source dimensions; the gate/score describe the photo, and the
+// rendition is still wider than any phone screen it applies to.
+function cappedOriginalUrl(imageInfo) {
+  const original = imageInfo?.url || null;
+  const width = Number(imageInfo?.width) || 0;
+  if (!original || width <= 1920 || !imageInfo?.thumburl) return original;
+  try {
+    const thumb = new URL(imageInfo.thumburl);
+    if (!/\.jpe?g$/i.test(thumb.pathname)) return original;
+    const capped = thumb.pathname.replace(/\/\d+px-/, "/1920px-");
+    if (capped === thumb.pathname) return original;
+    thumb.pathname = capped;
+    thumb.search = "";
+    return thumb.toString();
+  } catch {
+    return original;
+  }
+}
+
+export function mapWikimediaPage(page, categoryHint = null, categoryFromQuery = false) {
   const imageInfo = page?.imageinfo?.[0];
   const previewUrl = imageInfo?.thumburl || imageInfo?.url;
-  const originalUrl = imageInfo?.url || previewUrl;
+  const originalUrl = cappedOriginalUrl(imageInfo) || previewUrl;
   if (!page?.pageid || !previewUrl) return null;
   const ext = imageInfo.extmetadata || {};
   const rawTitle =
@@ -63,7 +92,9 @@ export const wikimediaAdapter = createProvider({
     url.searchParams.set("gsroffset", String(offset));
     url.searchParams.set("prop", "imageinfo");
     url.searchParams.set("iiprop", "url|size|extmetadata");
-    url.searchParams.set("iiurlwidth", "900");
+    // 960 is a standard thumb width; asking for 900 bucketed
+    // up to 960 anyway, so request what is actually served.
+    url.searchParams.set("iiurlwidth", "960");
     return url.toString();
   },
   // `index` carries generator-search relevance order.
