@@ -20,9 +20,10 @@
       4. Apply schema.sql to the remote D1 (`npm run db:init:remote`).
          The schema uses CREATE TABLE/INDEX IF NOT EXISTS, so
          re-running it does not drop data.
-      5. Prompt for the UNSPLASH_ACCESS_KEY secret via
-         `wrangler secret put` (skipped if already set, unless
-         -UpdateSecret; skip entirely with -SkipSecret).
+      5. Prompt for the provider secrets (UNSPLASH_ACCESS_KEY and
+         SMITHSONIAN_API_KEY) via `wrangler secret put` (each skipped
+         if already set, unless -UpdateSecret; skip both entirely
+         with -SkipSecret).
       6. Deploy (`npm run deploy`), print the workers.dev URL, try
          GET /health, and print the exact frontend next step.
 
@@ -38,11 +39,12 @@
     Cloudflare or changing anything. Same as -WhatIf.
 
 .PARAMETER SkipSecret
-    Do not prompt for UNSPLASH_ACCESS_KEY (e.g. it is already set, or
-    you want Unsplash disabled for now; the adapter no-ops without it).
+    Do not prompt for provider secrets (e.g. they are already set, or
+    you want the key-gated providers disabled for now; their adapters
+    no-op without keys).
 
 .PARAMETER UpdateSecret
-    Prompt for UNSPLASH_ACCESS_KEY even if it is already set (rotation).
+    Prompt for provider secrets even if already set (rotation).
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy.ps1 -WhatIf
@@ -70,7 +72,7 @@ $PackageJson = Join-Path $RepoRoot 'package.json'
 $Wrangler = Join-Path $RepoRoot 'node_modules\.bin\wrangler.cmd'
 $D1Name = 'wallsync-db'
 $KvTitle = 'WALLSYNC_CACHE'
-$SecretName = 'UNSPLASH_ACCESS_KEY'
+$SecretNames = @('UNSPLASH_ACCESS_KEY', 'SMITHSONIAN_API_KEY')
 $script:LastNativeExitCode = 0
 
 function Write-Step {
@@ -214,11 +216,13 @@ if ($DryRun -or $WhatIfPreference) {
     Write-Host '     uncomment the [[d1_databases]] / [[kv_namespaces]] blocks.'
     Write-Host '  5. npm run db:init:remote         (applies schema.sql to remote D1)'
     if ($SkipSecret) {
-        Write-Host "  6. Skipped (-SkipSecret): wrangler secret put $SecretName"
+        Write-Host "  6. Skipped (-SkipSecret): wrangler secret put for $($SecretNames -join ', ')"
     }
     else {
-        Write-Host "  6. wrangler secret put $SecretName  (you type the value at"
-        Write-Host '     Wrangler''s prompt; skipped if already set unless -UpdateSecret)'
+        foreach ($secretName in $SecretNames) {
+            Write-Host "  6. wrangler secret put $secretName  (you type the value at"
+            Write-Host '     Wrangler''s prompt; skipped if already set unless -UpdateSecret)'
+        }
     }
     Write-Host '  7. npm run deploy, print the workers.dev URL, check /health,'
     Write-Host '     and print the frontend src/config/api.js next step.'
@@ -301,31 +305,33 @@ try {
         Invoke-Native -FilePath 'npm.cmd' -Arguments @('run', 'db:init:remote') | Out-Null
     }
 
-    Write-Step "Secret $SecretName"
-    if ($SkipSecret) {
-        Write-Host '    Skipped (-SkipSecret). Unsplash stays disabled until the secret is set.'
-    }
-    else {
-        $secretAlreadySet = $false
-        if (-not $UpdateSecret) {
-            # Fails before the first deploy (Worker does not exist yet);
-            # that just means "not set", so failure is allowed here.
-            $secretList = Invoke-Native -FilePath $Wrangler -Arguments @('secret', 'list') -Quiet -AllowFailure
-            if ($script:LastNativeExitCode -eq 0 -and $secretList -match [regex]::Escape($SecretName)) {
-                $secretAlreadySet = $true
+    foreach ($secretName in $SecretNames) {
+        Write-Step "Secret $secretName"
+        if ($SkipSecret) {
+            Write-Host "    Skipped (-SkipSecret). The provider stays disabled until the secret is set."
+        }
+        else {
+            $secretAlreadySet = $false
+            if (-not $UpdateSecret) {
+                # Fails before the first deploy (Worker does not exist yet);
+                # that just means "not set", so failure is allowed here.
+                $secretList = Invoke-Native -FilePath $Wrangler -Arguments @('secret', 'list') -Quiet -AllowFailure
+                if ($script:LastNativeExitCode -eq 0 -and $secretList -match [regex]::Escape($secretName)) {
+                    $secretAlreadySet = $true
+                }
             }
-        }
-        if ($secretAlreadySet) {
-            Write-Host "    $SecretName is already set; skipping. Re-run with -UpdateSecret to rotate it."
-        }
-        elseif ($PSCmdlet.ShouldProcess($SecretName, 'wrangler secret put')) {
-            Write-Host '    Wrangler will prompt for the value. It is not echoed by this'
-            Write-Host '    script, not stored in any file, and not put on a command line.'
-            Write-Host '    If Wrangler offers to create the Worker first, answer Yes.'
-            # Direct invocation (no capture) so the prompt works normally.
-            & $Wrangler secret put $SecretName
-            if ($LASTEXITCODE -ne 0) {
-                throw "wrangler secret put $SecretName failed with exit code $LASTEXITCODE."
+            if ($secretAlreadySet) {
+                Write-Host "    $secretName is already set; skipping. Re-run with -UpdateSecret to rotate it."
+            }
+            elseif ($PSCmdlet.ShouldProcess($secretName, 'wrangler secret put')) {
+                Write-Host '    Wrangler will prompt for the value. It is not echoed by this'
+                Write-Host '    script, not stored in any file, and not put on a command line.'
+                Write-Host '    If Wrangler offers to create the Worker first, answer Yes.'
+                # Direct invocation (no capture) so the prompt works normally.
+                & $Wrangler secret put $secretName
+                if ($LASTEXITCODE -ne 0) {
+                    throw "wrangler secret put $secretName failed with exit code $LASTEXITCODE."
+                }
             }
         }
     }

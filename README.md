@@ -1,7 +1,8 @@
 # WallSync Backend
 
 Cloudflare Worker (Hono) aggregating wallpaper providers — NASA,
-Openverse, Wikimedia Commons, Unsplash — into one normalized,
+Openverse, Wikimedia Commons, Unsplash, Art Institute of Chicago,
+iNaturalist, Smithsonian Open Access — into one normalized,
 licence-checked feed for the WallSync app.
 
 ## Routes
@@ -18,7 +19,7 @@ Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } 
 returned; there is no invented `total`. Errors:
 `{ ok: false, error: { code, message } }`.
 
-Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash`,
+Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian`,
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
 `page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars. Invalid input is a 400.
 
@@ -45,7 +46,19 @@ npx wrangler dev
 ```
 
 Secrets go in `.dev.vars` (gitignored — never commit it):
-`UNSPLASH_ACCESS_KEY=...`
+
+```
+UNSPLASH_ACCESS_KEY=...
+SMITHSONIAN_API_KEY=...
+```
+
+Both key-gated providers (Unsplash, Smithsonian) no-op when their
+key is absent; aggregation carries on with the rest. The Smithsonian
+key is free from [api.data.gov](https://api.data.gov/signup/) (the
+same key works for the Smithsonian Open Access API). Art Institute
+of Chicago and iNaturalist are keyless. Note iNaturalist search is
+taxon-oriented (`taxon_name`): animal/plant names work, generic
+wallpaper words return little.
 
 ## Deployment (Cloudflare, run by the account owner)
 
@@ -89,15 +102,16 @@ safe to re-run) then:
    (`wrangler d1 execute wallsync-db --remote --yes
    --file=./schema.sql`; `CREATE ... IF NOT EXISTS`, so re-running
    does not drop data).
-5. Prompts for the Unsplash secret via
-   `wrangler secret put UNSPLASH_ACCESS_KEY`. You type the value at
-   Wrangler's prompt; it is never echoed, stored in a file, or put
-   on a command line. Skipped if already set (re-run with
-   `-UpdateSecret` to rotate, or `-SkipSecret` to leave Unsplash
-   disabled — the adapter no-ops without the key). If Wrangler
-   offers to create the Worker before setting the secret, answer
-   **Yes**; the deploy replaces that placeholder and keeps the
-   secret.
+5. Prompts for the provider secrets via `wrangler secret put`
+   (`UNSPLASH_ACCESS_KEY`, then `SMITHSONIAN_API_KEY` — free from
+   [api.data.gov](https://api.data.gov/signup/)). You type each value
+   at Wrangler's prompt; it is never echoed, stored in a file, or
+   put on a command line. Each is skipped if already set (re-run
+   with `-UpdateSecret` to rotate, or `-SkipSecret` to leave both
+   key-gated providers disabled — their adapters no-op without
+   keys). If Wrangler offers to create the Worker before setting a
+   secret, answer **Yes**; the deploy replaces that placeholder and
+   keeps the secrets.
 6. Deploys (`npm run deploy`), prints the
    `https://wallsync-api.<your-subdomain>.workers.dev` URL, tries
    `GET /health`, and prints the frontend next step.
@@ -112,6 +126,7 @@ npx wrangler kv namespace create WALLSYNC_CACHE
 # uncomment the [[d1_databases]] / [[kv_namespaces]] blocks.
 npm run db:init:remote
 npx wrangler secret put UNSPLASH_ACCESS_KEY
+npx wrangler secret put SMITHSONIAN_API_KEY
 npm run deploy
 ```
 
