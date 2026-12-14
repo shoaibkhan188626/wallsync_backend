@@ -533,7 +533,7 @@ test("filter pool: matches only, unknown excluded, early stop, cap", async () =>
   assert.equal(capped.colorStats.examined, MAX_COLOR_EXTRACTIONS);
 });
 
-test("aggregate: filtered overfetch, unfiltered ask unchanged", async () => {
+test("aggregate: filtered overfetch, unfiltered gate overfetch", async () => {
   const asked = [];
   const stubAdapter = (name, ids) => ({
     name,
@@ -566,14 +566,15 @@ test("aggregate: filtered overfetch, unfiltered ask unchanged", async () => {
     adaptersOverride,
     populateColor,
   });
-  // Overfetch: ceil((2+1) * multiplier / 2 adapters).
+  // Overfetch: ceil((2+1) * multiplier / 2 adapters) on the first
+  // fetch per provider (backfill probes may follow at the same ask
+  // when the bucket stays short of its target, deduped by id).
+  const filteredAsk = Math.ceil((3 * FILTER_OVERFETCH_MULTIPLIER) / 2);
   assert.deepEqual(
-    asked.map((a) => a.pageSize),
-    [
-      Math.ceil((3 * FILTER_OVERFETCH_MULTIPLIER) / 2),
-      Math.ceil((3 * FILTER_OVERFETCH_MULTIPLIER) / 2),
-    ],
+    asked.slice(0, 2).map((a) => a.pageSize),
+    [filteredAsk, filteredAsk],
   );
+  assert.ok(asked.every((a) => a.pageSize === filteredAsk));
   assert.deepEqual(filtered.items.map((i) => i.id), ["a1", "b1"]);
   assert.equal(filtered.hasMore, true); // a3/b3 also matched
   assert.ok(filtered.items.every((i) => i.metadata.dominantColor === "#101010"));
@@ -587,7 +588,8 @@ test("aggregate: filtered overfetch, unfiltered ask unchanged", async () => {
     adaptersOverride,
     populateColor,
   });
-  assert.deepEqual(asked.map((a) => a.pageSize), [2, 2]); // ceil(3/2), unchanged
+  // Unfiltered ask triples the ceil(3/2) share for gate attrition.
+  assert.deepEqual(asked.map((a) => a.pageSize), [6, 6]);
   assert.equal(unfiltered.items.length, 2);
   // Unfiltered: no extraction, colour stays honestly null.
   assert.ok(unfiltered.items.every((i) => i.metadata.dominantColor === null));
