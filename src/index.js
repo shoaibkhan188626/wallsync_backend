@@ -1,7 +1,13 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { CACHE_TTL_SECONDS, SUPPORTED_PROVIDERS } from "./shared/constants.js";
+import { CACHE_TTL_SECONDS } from "./shared/constants.js";
 import { jsonSuccess, jsonError } from "./shared/response.js";
+import {
+  parsePagination,
+  parseFilters,
+  parseSearchQuery,
+} from "./shared/validation.js";
+import { createRateLimiter, RATE_LIMIT } from "./shared/rateLimit.js";
 import {
   getCachedJson,
   setCachedJson,
@@ -13,74 +19,119 @@ import {
 } from "./modules/providers/providerRegistry.js";
 
 const app = new Hono();
+const rateLimiter = createRateLimiter(RATE_LIMIT);
 
-app.use("*", cors());
+// CORS: native app needs none. Browser origins are allowed only when
+// explicitly listed in CORS_ALLOWED_ORIGINS (comma-separated).
+app.use("*", async (c, next) => {
+  const allowed = String(c.env?.CORS_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (allowed.length === 0) {
+    return next();
+  }
+  return cors({
+    origin: (origin) => (allowed.includes(origin) ? origin : null),
+  })(c, next);
+});
 
-app.get("/health", (c) =>
-  jsonSuccess(c, {
-    service: "wallsync-api",
-    status: "healthy",
-    providers: SUPPORTED_PROVIDERS,
-    unsplashConfigured: Boolean(c.env?.UNSPLASH_ACCESS_KEY),
-  }),
-);
+// Rate limit API routes: 60 requests/minute/IP (see README).
+app.use("/v1/*", async (c, next) => {
+  const ip =
+    c.req.header("cf-connecting-ip") ||
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
+  const { allowed, retryAfterSeconds } = rateLimiter.check(ip);
+  if (!allowed) {
+    c.header("Retry-After", String(retryAfterSeconds));
+    return jsonError(c, "RATE_LIMITED", "Too many requests", 429);
+  }
+  return next();
+});
+
+app.get("/health", (c) => jsonSuccess(c, { status: "ok" }));
+
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds) {
+  const jobs = [
+    setCachedJson(
+      c.env,
+      cacheKey,
+      { items, hasMore },
+      items.length > 0 ? ttlSeconds : CACHE_TTL_SECONDS.EMPTY,
+    ),
+  ];
+  if (items.length > 0) {
+    jobs.push(upsertWallpapers(c.env, items));
+  }
+  c.executionCtx?.waitUntil(
+    Promise.all(jobs).catch((error) =>
+      console.error("[wallsync-api] background store failed:", error),
+    ),
+  );
+}
+
+function feedResponse(c, { items, hasMore, cached, page, pageSize, errors }) {
+  return jsonSuccess(c, items, {
+    cached,
+    page,
+    pageSize,
+    count: items.length,
+    hasMore: Boolean(hasMore),
+    ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
+  });
+}
 
 app.get("/v1/discover", async (c) => {
-  const category = c.req.query("category") || "all";
-  const provider = c.req.query("provider") || "all";
-  const page = Math.max(1, Number(c.req.query("page") || 1));
-  const pageSize = Math.min(
-    40,
-    Math.max(6, Number(c.req.query("pageSize") || 20)),
-  );
+  const pagination = parsePagination((k) => c.req.query(k));
+  if (pagination.error) {
+    return jsonError(c, "INVALID_PAGINATION", pagination.error, 400);
+  }
+  const filters = parseFilters((k) => c.req.query(k));
+  if (filters.error) {
+    return jsonError(c, "INVALID_FILTER", filters.error, 400);
+  }
+  const { page, pageSize } = pagination;
+  const { provider, category } = filters;
 
   const cacheKey = `discover:${provider}:${category}:p${page}:s${pageSize}`;
   const cached = await getCachedJson(c.env, cacheKey);
   if (cached) {
-    return jsonSuccess(c, cached.items, {
-      cached: true,
-      page,
-      count: cached.items.length,
-    });
+    return feedResponse(c, { ...cached, cached: true, page, pageSize });
   }
 
-  const mode = category && category !== "all" ? "search" : "popular";
-  const { items, errors } = await aggregateFromProviders({
+  const mode = category !== "all" ? "search" : "popular";
+  const { items, hasMore, errors } = await aggregateFromProviders({
     env: c.env,
     mode,
     provider,
     query: category !== "all" ? `${category} photography` : "",
     category: category !== "all" ? category : null,
+    categoryFromQuery: category !== "all",
     page,
     pageSize,
   });
 
-  if (items.length > 0) {
-    c.executionCtx?.waitUntil(
-      Promise.all([
-        setCachedJson(c.env, cacheKey, { items }, CACHE_TTL_SECONDS.FEED),
-        upsertWallpapers(c.env, items),
-      ]),
-    );
-  }
-
-  return jsonSuccess(c, items, {
-    cached: false,
-    page,
-    count: items.length,
-    ...(errors.length > 0 ? { providerWarnings: errors } : {}),
-  });
+  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.FEED);
+  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors });
 });
 
 app.get("/v1/search", async (c) => {
-  const query = (c.req.query("q") || "").trim();
-  const category = c.req.query("category") || "all";
-  const provider = c.req.query("provider") || "all";
-  const page = Math.max(1, Number(c.req.query("page") || 1));
-  const pageSize = Math.min(
-    40,
-    Math.max(6, Number(c.req.query("pageSize") || 20)),
-  );
+  const pagination = parsePagination((k) => c.req.query(k));
+  if (pagination.error) {
+    return jsonError(c, "INVALID_PAGINATION", pagination.error, 400);
+  }
+  const filters = parseFilters((k) => c.req.query(k));
+  if (filters.error) {
+    return jsonError(c, "INVALID_FILTER", filters.error, 400);
+  }
+  const parsedQuery = parseSearchQuery((k) => c.req.query(k));
+  if (parsedQuery.error) {
+    return jsonError(c, "INVALID_QUERY", parsedQuery.error, 400);
+  }
+  const { page, pageSize } = pagination;
+  const { provider, category } = filters;
+  const query = parsedQuery.q;
 
   if (!query && category === "all") {
     return jsonError(
@@ -91,43 +142,28 @@ app.get("/v1/search", async (c) => {
     );
   }
 
-  const cachedKey = `search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}`;
-  const cached = await getCachedJson(c.env, cachedKey);
+  const cacheKey = `search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}`;
+  const cached = await getCachedJson(c.env, cacheKey);
   if (cached) {
-    return jsonSuccess(c, cached.items, {
-      cached: true,
-      page,
-      count: cached.items.length,
-    });
+    return feedResponse(c, { ...cached, cached: true, page, pageSize });
   }
 
-  const { items, errors } = await aggregateFromProviders({
+  const { items, hasMore, errors } = await aggregateFromProviders({
     env: c.env,
     mode: "search",
     provider,
     query,
     category: category !== "all" ? category : null,
+    categoryFromQuery: false,
     page,
     pageSize,
   });
 
-  if (items.length > 0) {
-    c.executionCtx?.waitUntil(
-      Promise.all([
-        setCachedJson(c.env, cachedKey, { items }, CACHE_TTL_SECONDS.SEARCH),
-        upsertWallpapers(c.env, items),
-      ]),
-    );
-  }
-
-  return jsonSuccess(c, items, {
-    cached: false,
-    page,
-    count: items.length,
-    ...(errors.length > 0 ? { providerWarnings: errors } : {}),
-  });
+  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.SEARCH);
+  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors });
 });
 
+// Reserved behaviour: download route unchanged (see unsplashAdapter note).
 app.post("/v1/wallpapers/:provider/download", async (c) => {
   const providerName = c.req.param("provider");
   const adapter = getProviderAdapter(providerName);
@@ -156,16 +192,12 @@ app.post("/v1/wallpapers/:provider/download", async (c) => {
 });
 
 app.notFound((c) =>
-  jsonError(c, "NOT_FOUND", `Route${c.req.path} does not exist.`, 404),
-),
-  app.onError((err, c) => {
-    console.error("[wallsync-api] Unhandled error:", err);
-    return jsonError(
-      c,
-      "INTERNAL_ERROR",
-      err?.message || "Unexpected server error.",
-      500,
-    );
-  });
+  jsonError(c, "NOT_FOUND", `Route ${c.req.path} does not exist.`, 404),
+);
+
+app.onError((err, c) => {
+  console.error("[wallsync-api] Unhandled error:", err);
+  return jsonError(c, "INTERNAL_ERROR", "Unexpected server error.", 500);
+});
 
 export default app;

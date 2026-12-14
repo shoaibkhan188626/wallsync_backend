@@ -5,9 +5,9 @@ import {
   MIN_WALLPAPER_HEIGHT,
 } from "../../shared/constants.js";
 
-// Keyword -> app category. Tags are matched as substrings, so
-// "mountain landscape" classifies as nature without inventing
-// categories the app does not know.
+// Keyword -> app category. Matching is word-boundary based, so
+// "mountain landscape" classifies as nature but "season" does not
+// match "sea" and "card" does not match "car".
 const CATEGORY_KEYWORDS = {
   nature: ["nature", "mountain", "forest", "landscape", "ocean", "sea", "beach", "sunset", "sunrise", "sky", "cloud", "lake", "river", "waterfall", "flower", "tree", "desert", "snow", "aurora", "valley", "island"],
   architecture: ["architecture", "building", "city", "urban", "bridge", "tower", "castle", "temple", "church", "mosque", "street", "skyline", "interior"],
@@ -19,18 +19,45 @@ const CATEGORY_KEYWORDS = {
   abstract: ["abstract", "pattern", "texture", "gradient", "geometric", "minimal", "wallpaper art", "digital art"],
 };
 
-export function extractCategories(rawTags = [], explicitCategory = null) {
+function keywordRegex(keyword) {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i");
+}
+
+const CATEGORY_MATCHERS = Object.entries(CATEGORY_KEYWORDS).map(
+  ([category, keywords]) => [category, keywords.map(keywordRegex)],
+);
+const BLOCKED_MATCHERS = BLOCKED_KEYWORDS.map(keywordRegex);
+
+/**
+ * Classify tags into the app's 8 categories.
+ *
+ * The explicit category is NOT force-added blindly: it is included only
+ * when the classifier independently matched it, or when the provider
+ * query itself was derived from that category (category feed), in which
+ * case the provider already searched for it. This keeps category feeds
+ * working without mislabelling unrelated search results.
+ */
+export function extractCategories(
+  rawTags = [],
+  explicitCategory = null,
+  { explicitFromQuery = false } = {},
+) {
   const found = new Set();
-  if (explicitCategory && WALLPAPER_CATEGORIES.includes(explicitCategory)) {
-    found.add(explicitCategory);
-  }
   const haystacks = (Array.isArray(rawTags) ? rawTags : [])
-    .map((t) => String(t || "").toLowerCase())
+    .map((t) => String(t || ""))
     .filter(Boolean);
-  for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (keywords.some((kw) => haystacks.some((tag) => tag.includes(kw)))) {
+  for (const [category, matchers] of CATEGORY_MATCHERS) {
+    if (matchers.some((re) => haystacks.some((tag) => re.test(tag)))) {
       found.add(category);
     }
+  }
+  if (
+    explicitFromQuery &&
+    explicitCategory &&
+    WALLPAPER_CATEGORIES.includes(explicitCategory)
+  ) {
+    found.add(explicitCategory);
   }
   return found.size > 0 ? Array.from(found) : ["all"];
 }
@@ -46,17 +73,15 @@ export function evaluateWallpaperCandidate(wallpaper) {
     return { approved: false, reason: "unverified_license", qualityScore: 0 };
   }
 
-  const text = [metadata?.title, ...(metadata?.tags || [])]
-    .join(" ")
-    .toLowerCase();
-  if (BLOCKED_KEYWORDS.some((kw) => text.includes(kw))) {
+  const text = [metadata?.title, ...(metadata?.tags || [])].join(" ");
+  if (BLOCKED_MATCHERS.some((re) => re.test(text))) {
     return { approved: false, reason: "blocked_keyword", qualityScore: 0 };
   }
 
   const width = Number(metadata?.width) || null;
   const height = Number(metadata?.height) || null;
   if (width && height) {
-    if (height < width) {
+    if (height <= width) { // square is not portrait
       return { approved: false, reason: "not_portrait", qualityScore: 0 };
     }
     if (width < MIN_WALLPAPER_WIDTH || height < MIN_WALLPAPER_HEIGHT) {

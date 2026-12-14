@@ -1,38 +1,17 @@
 import { normalizeLicense } from "../../licensing/licenseMapper.js";
-import {
-  extractCategories,
-  evaluateWallpaperCandidate,
-} from "../../moderation/qualityFilter.js";
+import { extractCategories } from "../../moderation/qualityFilter.js";
+import { createProvider, buildWallpaper } from "../createProvider.js";
 
 const OPENVERSE_API = "https://api.openverse.org/v1/images/";
 
-function normalizeOpenverseItem(item, categoryHint = null) {
+function mapOpenverseItem(item, categoryHint = null, categoryFromQuery = false) {
   const previewUrl = item?.thumbnail || item?.url;
   const originalUrl = item?.url || previewUrl;
-
-  if (!item?.id || !previewUrl) {
-    return null;
-  }
-
-  const width = Number(item.width) || null;
-  const height = Number(item.height) || null;
-  const title = item.title || "Openverse Image";
+  if (!item?.id || !previewUrl) return null;
   const tags = Array.isArray(item.tags)
-    ? item.tags
-        .map((t) => (typeof t === "string" ? t : t?.name))
-        .filter(Boolean)
+    ? item.tags.map((t) => (typeof t === "string" ? t : t?.name)).filter(Boolean)
     : [];
-
-  const categories = extractCategories(tags, categoryHint);
-  const license = normalizeLicense({
-    provider: "openverse",
-    rawLicense: item.license,
-    rawVersion: item.license_version,
-    rawLicenseUrl: item.license_url,
-  });
-  if (!license) return null; // fail closed on NC/ND/unknown
-
-  const candidate = {
+  return buildWallpaper({
     id: `openverse_${item.id}`,
     source: {
       provider: "openverse",
@@ -40,83 +19,41 @@ function normalizeOpenverseItem(item, categoryHint = null) {
       previewUrl,
       originalUrl,
       photographer: item.creator || "Openverse Contributor",
-      attributionUrl:
-        item.foreign_landing_url ||
-        item.creator_url ||
-        "https://openverse.org/",
+      attributionUrl: item.foreign_landing_url || item.creator_url || "https://openverse.org/",
       downloadUrl: originalUrl,
     },
-    license,
+    license: normalizeLicense({
+      provider: "openverse",
+      rawLicense: item.license,
+      rawVersion: item.license_version,
+      rawLicenseUrl: item.license_url,
+    }),
     metadata: {
-      title,
-      categories,
-      width,
-      height,
-      orientation: width && height ? (height >= width ? "portrait" : "landscape") : "unknown",
+      title: item.title || "Openverse Image",
+      categories: extractCategories(tags, categoryHint, { explicitFromQuery: categoryFromQuery }),
+      width: Number(item.width) || null,
+      height: Number(item.height) || null,
       dominantColor: "#161A22",
       tags,
     },
-    moderation: { status: "pending", qualityScore: 0, contentClassification: [] },
-  };
-
-  const verdict = evaluateWallpaperCandidate(candidate);
-  if (!verdict.approved) return null;
-  candidate.moderation = {
-    status: "approved",
-    qualityScore: verdict.qualityScore,
-    contentClassification: [],
-  };
-  return candidate;
+  });
 }
 
-export const openverseAdapter = {
+export const openverseAdapter = createProvider({
   name: "openverse",
-
-  async search({
-    query = "wallpaper",
-    category = null,
-    page = 1,
-    pageSize = 20,
-  } = {}) {
+  popularQuery: "landscape architecture art",
+  buildSearchUrl({ query, page, pageSize }) {
     const url = new URL(OPENVERSE_API);
     url.searchParams.set("q", query || "wallpaper");
     url.searchParams.set("page", String(page));
-    url.searchParams.set(
-      "page_size",
-      String(Math.min(Math.max(pageSize, 1), 20)),
-    );
-    // Provider-side gating: commercially usable + modifiable only
-    // (excludes NC/ND), photographs, portrait, large.
+    url.searchParams.set("page_size", String(Math.min(Math.max(pageSize, 1), 20)));
     url.searchParams.set("license_type", "commercial,modification");
     url.searchParams.set("license", "by,by-sa,cc0,pdm");
     url.searchParams.set("categories", "photograph");
     url.searchParams.set("aspect_ratio", "tall");
     url.searchParams.set("size", "large");
-
-    const response = await fetch(url.toString(), {
-      headers: {
-        "User-Agent": "WallSync-API/1.0 (https://github.com/wallsync)",
-        Accept: "application/json",
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Openverse API error: HTTP ${response.status}`);
-    }
-
-    const json = await response.json();
-    const results = json?.results || [];
-
-    return results
-      .map((item) => normalizeOpenverseItem(item, category))
-      .filter(Boolean);
+    return url.toString();
   },
-
-  async getPopular({ page = 1, pageSize = 20 } = {}) {
-    return this.search({ query: "landscape architecture art", page, pageSize });
-  },
-
-  async recordDownload() {
-    return { tracked: true, provider: "openverse" };
-  },
-};
+  extractItems: (json) => json?.results || [],
+  mapItem: mapOpenverseItem,
+});

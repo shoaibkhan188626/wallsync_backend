@@ -61,7 +61,8 @@ test("quality gate", () => {
 test("categories map to app's 8 only", () => {
   assert.deepEqual(extractCategories(["mountain", "blue sky", "car"]), ["nature", "automotive"]);
   assert.deepEqual(extractCategories(["randomtag"]), ["all"]);
-  assert.deepEqual(extractCategories([], "space"), ["space"]);
+  assert.deepEqual(extractCategories([], "space"), ["all"]); // not force-added
+  assert.deepEqual(extractCategories([], "space", { explicitFromQuery: true }), ["space"]);
   assert.deepEqual(extractCategories([], "bogus"), ["all"]);
 });
 
