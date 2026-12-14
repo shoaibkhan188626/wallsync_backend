@@ -47,18 +47,128 @@ npx wrangler dev
 Secrets go in `.dev.vars` (gitignored — never commit it):
 `UNSPLASH_ACCESS_KEY=...`
 
-## D1 / KV setup (optional, currently disabled)
+## Deployment (Cloudflare, run by the account owner)
 
-Cache and catalog upsert no-op until bindings exist. To enable:
+Nothing is deployed yet: `wrangler.toml` still contains placeholder
+IDs (`YOUR_D1_DATABASE_ID` / `YOUR_KV_NAMESPACE_ID`) with the
+`[[d1_databases]]` / `[[kv_namespaces]]` bindings commented out, and
+cache/catalog upsert no-op until the bindings exist. Do not invent
+IDs or a production URL — both come from your own Cloudflare account
+during the steps below.
+
+Prerequisites: Node/npm, this repo checked out, and a Cloudflare
+account. From the backend folder in Windows PowerShell:
 
 ```powershell
-npx wrangler d1 create wallsync-db
-npx wrangler kv namespace create WALLSYNC_CACHE
-npm run db:init:remote
+npm install
+npx wrangler login
+# Dry run first: prints the exact plan, changes nothing.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy.ps1 -WhatIf
+# Real run:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy.ps1
 ```
 
-Paste the returned IDs into `wrangler.toml` and uncomment the
-`[[d1_databases]]` / `[[kv_namespaces]]` blocks.
+`-ExecutionPolicy Bypass` applies to that one process only.
+`scripts/deploy.ps1` (PowerShell 5.1, stops at the first error,
+safe to re-run) then:
+
+1. Checks `wrangler whoami` — confirm it shows the account that
+   should own WallSync. With multiple accounts, set
+   `$env:CLOUDFLARE_ACCOUNT_ID` before running so Wrangler does not
+   have to ask.
+2. Reuses the D1 database `wallsync-db` and KV namespace
+   `WALLSYNC_CACHE` if they already exist, otherwise creates them
+   (`wrangler d1 create` / `wrangler kv namespace create`). If
+   Wrangler asks to add a binding to `wrangler.toml` on your behalf,
+   answer **No** — the script patches the file itself and a second
+   block would duplicate the binding.
+3. Patches `wrangler.toml`: real IDs in place of the placeholders,
+   both binding blocks uncommented. IDs are not secrets — commit the
+   updated file afterwards.
+4. Applies the schema remotely: `npm run db:init:remote`
+   (`wrangler d1 execute wallsync-db --remote --yes
+   --file=./schema.sql`; `CREATE ... IF NOT EXISTS`, so re-running
+   does not drop data).
+5. Prompts for the Unsplash secret via
+   `wrangler secret put UNSPLASH_ACCESS_KEY`. You type the value at
+   Wrangler's prompt; it is never echoed, stored in a file, or put
+   on a command line. Skipped if already set (re-run with
+   `-UpdateSecret` to rotate, or `-SkipSecret` to leave Unsplash
+   disabled — the adapter no-ops without the key). If Wrangler
+   offers to create the Worker before setting the secret, answer
+   **Yes**; the deploy replaces that placeholder and keeps the
+   secret.
+6. Deploys (`npm run deploy`), prints the
+   `https://wallsync-api.<your-subdomain>.workers.dev` URL, tries
+   `GET /health`, and prints the frontend next step.
+
+Manual equivalent, if you prefer not to use the script:
+
+```powershell
+npx wrangler login
+npx wrangler d1 create wallsync-db
+npx wrangler kv namespace create WALLSYNC_CACHE
+# Paste the returned IDs over the placeholders in wrangler.toml and
+# uncomment the [[d1_databases]] / [[kv_namespaces]] blocks.
+npm run db:init:remote
+npx wrangler secret put UNSPLASH_ACCESS_KEY
+npm run deploy
+```
+
+After deploying, point the app at the Worker — in the **frontend**
+repo, `src/config/api.js`:
+
+```js
+export const PRODUCTION_API_BASE_URL =
+  'https://wallsync-api.<your-subdomain>.workers.dev';
+```
+
+replacing the `https://YOUR-WALLSYNC-API.example.com` placeholder,
+then commit and build the release app. Verify with
+`Invoke-RestMethod https://wallsync-api.<your-subdomain>.workers.dev/health`
+(expect `{ status: "ok" }`).
+
+## Release signing (frontend app)
+
+The Android release build reads its upload-key settings from Gradle
+properties — `android/app/build.gradle` uses them only when
+`WALLSYNC_UPLOAD_STORE_FILE` is set, and otherwise falls back to
+debug signing for local testing only. Never upload a debug-signed
+build to a store, and never commit a keystore or its passwords (this
+repo's `.gitignore` blocks `*.keystore` / `*.jks` as a backstop).
+
+1. Create the upload keystore once, outside any repo, and back it up
+   somewhere safe (losing it or its passwords means you cannot ship
+   updates signed with the same key). `keytool` ships with the JDK /
+   Android Studio's bundled JBR; add it to `PATH` if needed:
+
+   ```powershell
+   keytool -genkeypair -v `
+     -keystore "$env:USERPROFILE\wallsync-upload.keystore" `
+     -alias wallsync-upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+   It prompts for the store/key passwords and your name/org details.
+   Store the passwords in your password manager, not in a file in a
+   repo.
+
+2. Put the properties in your **user** Gradle properties file,
+   `%USERPROFILE%\.gradle\gradle.properties` — not the repo's
+   `android/gradle.properties`. Use forward slashes in the path:
+
+   ```properties
+   WALLSYNC_UPLOAD_STORE_FILE=C:/Users/<you>/wallsync-upload.keystore
+   WALLSYNC_UPLOAD_STORE_PASSWORD=<store password>
+   WALLSYNC_UPLOAD_KEY_ALIAS=wallsync-upload
+   WALLSYNC_UPLOAD_KEY_PASSWORD=<key password>
+   ```
+
+3. Build the release artifact from the frontend repo's `android`
+   folder, e.g. `.\gradlew.bat bundleRelease` (Play Store AAB) or
+   `.\gradlew.bat assembleRelease` (APK), and confirm it is signed
+   with the upload key (not `androiddebugkey`) before uploading,
+   e.g. with `apksigner verify --print-certs <apk>` from the Android
+   SDK build-tools.
 
 ## Architecture notes
 
