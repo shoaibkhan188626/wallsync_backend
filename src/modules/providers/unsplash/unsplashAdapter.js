@@ -89,13 +89,23 @@ export const unsplashAdapter = createProvider({
   buildSearchUrl({ query, page, pageSize }) {
     const url = new URL(`${UNSPLASH_API}/search/photos`);
     url.searchParams.set("query", query || "wallpaper");
+    // The quality gate is portrait-only; without this roughly half
+    // of every page (landscape) was fetched just to be rejected,
+    // which is why a Travel page returned 11 of 20 (2026-12-15).
+    url.searchParams.set("orientation", "portrait");
     url.searchParams.set("page", String(page));
     url.searchParams.set("per_page", String(Math.min(Math.max(pageSize, 1), 30)));
     return url.toString();
   },
   buildPopularUrl({ page, pageSize }) {
-    const url = new URL(`${UNSPLASH_API}/photos`);
-    url.searchParams.set("order_by", "popular");
+    // GET /photos (order_by=popular) has no orientation parameter,
+    // so popular goes through search with a wallpaper query instead:
+    // relevance-ranked portrait results beat a popular page that is
+    // half landscape and gets gated away. Registry backfill covers
+    // any remaining attrition.
+    const url = new URL(`${UNSPLASH_API}/search/photos`);
+    url.searchParams.set("query", "wallpaper");
+    url.searchParams.set("orientation", "portrait");
     url.searchParams.set("page", String(page));
     url.searchParams.set("per_page", String(Math.min(Math.max(pageSize, 1), 30)));
     return url.toString();

@@ -462,7 +462,10 @@ test("single-provider aggregate hits only that provider", async () => {
       provider: "artic",
       pageSize: 20,
     });
-    assert.deepEqual(hosts, ["api.artic.edu"]);
+    // Only that provider is hit; gate-attrition backfill may probe
+    // further pages of it (bounded), deduped to the one fixture.
+    assert.ok(hosts.length >= 1 && hosts.length <= 5);
+    assert.ok(hosts.every((host) => host === "api.artic.edu"));
     assert.equal(result.items.length, 1);
     assert.equal(result.items[0].source.provider, "artic");
     assert.equal(result.partial, false);

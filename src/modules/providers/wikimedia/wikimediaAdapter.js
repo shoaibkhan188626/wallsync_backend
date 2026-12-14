@@ -49,14 +49,17 @@ export const wikimediaAdapter = createProvider({
   name: "wikimedia",
   popularQuery: "landscape mountain sky architecture",
   buildSearchUrl({ query, page, pageSize }) {
-    const offset = Math.max(0, (page - 1) * pageSize);
+    // Offset must stride by the capped limit actually requested,
+    // not the raw ask, or backfill pages skip results.
+    const limit = Math.min(Math.max(pageSize, 1), 50);
+    const offset = Math.max(0, (page - 1) * limit);
     const url = new URL(WIKIMEDIA_API);
     url.searchParams.set("action", "query");
     url.searchParams.set("format", "json");
     url.searchParams.set("generator", "search");
     url.searchParams.set("gsrsearch", `filetype:bitmap filew:>720 fileh:>1080 ${query || "nature"}`);
     url.searchParams.set("gsrnamespace", "6");
-    url.searchParams.set("gsrlimit", String(Math.min(Math.max(pageSize, 1), 50)));
+    url.searchParams.set("gsrlimit", String(limit));
     url.searchParams.set("gsroffset", String(offset));
     url.searchParams.set("prop", "imageinfo");
     url.searchParams.set("iiprop", "url|size|extmetadata");

@@ -168,6 +168,93 @@ export const EXTRACTION_RESERVE_MS = 2000;
 // enough to classify.
 export const FILTERED_STRAGGLER_CUTOFF_MS = 2000;
 
+// Gate-attrition backfill (live testing 2026-12-15): a
+// single-provider Unsplash Travel page returned 11 of 20 because
+// the registry asked for exactly its 21-item share, the portrait /
+// minimum-size quality gate rejected roughly half, and nothing
+// fetched more — overfetch existed only for tone/colour. Two
+// generic defences, both inside the aggregation deadline:
+//  1. Unfiltered asks are tripled (adapters cap internally:
+//     Unsplash 30, Openverse 20, Wikimedia 50; Artic/iNaturalist/
+//     Smithsonian already overfetch 5x rows internally), so one
+//     fetch usually survives the gate with a full share.
+//  2. If a provider bucket is still short of its target, fetch
+//     subsequent provider pages (deduped by id) up to a small page
+//     cap, stopping at the deadline abort. Filtered requests keep
+//     their 4x pool ask and get the same backfill toward it.
+// Trade-off: backfill consumes provider pages the next app page
+// would have fetched, so load-more can repeat some items when
+// backfill fired; a full first page was judged worth that, and
+// the tripled ask makes backfill the exception, not the norm.
+export const GATE_OVERFETCH_MULTIPLIER = 3;
+export const MAX_PROVIDER_PAGES_PER_REQUEST = 3;
+// Single-provider pages carry the whole page alone and live
+// attrition is heavier there (Wikimedia/NASA travel search
+// survived ~4-5 per page), so they may probe deeper; the
+// deadline still bounds total time and subrequests stay small
+// because only one adapter is fetching.
+export const MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST = 5;
+
+/**
+ * Fetch one provider bucket, backfilling subsequent provider
+ * pages while gate attrition leaves it short of `target` unique
+ * items. Bounded by MAX_PROVIDER_PAGES_PER_REQUEST and the
+ * aggregation deadline signal. A backfill-page failure keeps the
+ * items already in hand; a first-page failure propagates so the
+ * provider is reported failed exactly as before.
+ */
+export async function fetchProviderBucket(
+  adapter,
+  { mode, query, category, categoryFromQuery, page, askSize, target, env, signal, maxPages = MAX_PROVIDER_PAGES_PER_REQUEST },
+) {
+  const bucket = [];
+  const seen = new Set();
+  let consecutiveEmptyPages = 0;
+  for (
+    let pageOffset = 0;
+    pageOffset < maxPages && bucket.length < target;
+    pageOffset += 1
+  ) {
+    if (pageOffset > 0 && signal?.aborted) break;
+    let items;
+    try {
+      items =
+        mode === "search"
+          ? await adapter.search({
+              query: query || category || "wallpaper",
+              category,
+              categoryFromQuery,
+              page: page + pageOffset,
+              pageSize: askSize,
+              env,
+              signal,
+            })
+          : await adapter.getPopular({
+              page: page + pageOffset,
+              pageSize: askSize,
+              env,
+              signal,
+            });
+    } catch (error) {
+      if (bucket.length > 0) break;
+      throw error;
+    }
+    let added = 0;
+    for (const item of items || []) {
+      if (!item?.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      bucket.push(item);
+      added += 1;
+    }
+    // Adapters return gate survivors only, so an empty page means
+    // upstream exhaustion OR a fully-rejected page; two in a row
+    // is treated as exhausted rather than burning the deadline.
+    consecutiveEmptyPages = added === 0 ? consecutiveEmptyPages + 1 : 0;
+    if (consecutiveEmptyPages >= 2) break;
+  }
+  return bucket;
+}
+
 /** One-line provider error log: provider id + reason, no stack. */
 export function logProviderError(providerName, reason) {
   const message = String(reason?.message || reason || "unknown error")
@@ -379,6 +466,14 @@ export async function aggregateFromProviders({
         ),
       )
     : Math.max(1, Math.ceil((pageSize + 1) / adapters.length));
+  // What each fetch actually asks upstream: filtered asks already
+  // overfetch for the colour pool; unfiltered asks double so gate
+  // attrition rarely needs a backfill round trip (see
+  // GATE_OVERFETCH_MULTIPLIER). perProviderLimit stays the bucket
+  // target backfill aims for.
+  const perProviderAsk = filtering
+    ? perProviderLimit
+    : Math.min(100, perProviderLimit * GATE_OVERFETCH_MULTIPLIER);
 
   // Provider phase cutoff: the whole deadline unfiltered; when
   // filtering, leave EXTRACTION_RESERVE_MS of the deadline for
@@ -406,22 +501,21 @@ export async function aggregateFromProviders({
     let promise;
     try {
       promise = Promise.resolve(
-        mode === "search"
-          ? adapter.search({
-              query: query || category || "wallpaper",
-              category,
-              categoryFromQuery,
-              page: effectivePage,
-              pageSize: perProviderLimit,
-              env,
-              signal: providerAbort.signal,
-            })
-          : adapter.getPopular({
-              page: effectivePage,
-              pageSize: perProviderLimit,
-              env,
-              signal: providerAbort.signal,
-            }),
+        fetchProviderBucket(adapter, {
+          mode,
+          query,
+          category,
+          categoryFromQuery,
+          page: effectivePage,
+          askSize: perProviderAsk,
+          target: perProviderLimit,
+          env,
+          signal: providerAbort.signal,
+          maxPages:
+            adapters.length === 1
+              ? MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST
+              : MAX_PROVIDER_PAGES_PER_REQUEST,
+        }),
       );
     } catch (error) {
       promise = Promise.reject(error);
