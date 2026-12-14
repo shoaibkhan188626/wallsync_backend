@@ -6,6 +6,7 @@ import {
   parsePagination,
   parseFilters,
   parseSearchQuery,
+  parseSeed,
 } from "./shared/validation.js";
 import { createRateLimiter, RATE_LIMIT } from "./shared/rateLimit.js";
 import {
@@ -91,10 +92,19 @@ app.get("/v1/discover", async (c) => {
   if (filters.error) {
     return jsonError(c, "INVALID_FILTER", filters.error, 400);
   }
+  const parsedSeed = parseSeed((k) => c.req.query(k));
+  if (parsedSeed.error) {
+    return jsonError(c, "INVALID_SEED", parsedSeed.error, 400);
+  }
   const { page, pageSize } = pagination;
   const { provider, category } = filters;
+  const { seed } = parsedSeed;
 
-  const cacheKey = `discover:${provider}:${category}:p${page}:s${pageSize}`;
+  // Unseeded key is unchanged (existing cached feed keeps working);
+  // a seeded refresh is never served the unseeded cached page.
+  const cacheKey = seed
+    ? `discover:${provider}:${category}:p${page}:s${pageSize}:seed:${seed}`
+    : `discover:${provider}:${category}:p${page}:s${pageSize}`;
   const cached = await getCachedJson(c.env, cacheKey);
   if (cached) {
     return feedResponse(c, { ...cached, cached: true, page, pageSize });
@@ -110,6 +120,7 @@ app.get("/v1/discover", async (c) => {
     categoryFromQuery: category !== "all",
     page,
     pageSize,
+    seed,
   });
 
   cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.FEED);

@@ -32,6 +32,51 @@ export function getActiveAdapters(env, requestedProvider = "all") {
   );
 }
 
+/**
+ * Seeded refresh: a seed deterministically (a) offsets which provider
+ * page is fetched and (b) shuffles the interleaved pool, so the same
+ * seed always yields the same feed (stable pagination) while a new
+ * seed yields genuinely different wallpapers, not a reordered page 1.
+ * Offset is 1..MAX_SEED_PAGE_OFFSET so a seeded page 1 never fetches
+ * the same provider page as the unseeded feed.
+ */
+export const MAX_SEED_PAGE_OFFSET = 5;
+
+export function hashSeed(seed) {
+  // FNV-1a 32-bit: tiny, stable across runs/platforms.
+  let hash = 0x811c9dc5;
+  const text = String(seed);
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+export function seedPageOffset(seed) {
+  if (!seed) return 0;
+  return 1 + (hashSeed(seed) % MAX_SEED_PAGE_OFFSET);
+}
+
+export function seededShuffle(items, seed) {
+  const shuffled = [...items];
+  if (!seed || shuffled.length < 2) return shuffled;
+  // mulberry32 PRNG seeded from the string hash.
+  let state = hashSeed(seed);
+  const random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
 function normalizeUrlKey(raw) {
   try {
     const url = new URL(raw);
@@ -47,7 +92,7 @@ function normalizeUrlKey(raw) {
  * slice to pageSize. hasMore is honest: true only when more items
  * were in hand than the page returned. No invented total.
  */
-export function interleaveAndPaginate(buckets, pageSize) {
+export function interleaveAndPaginate(buckets, pageSize, seed = null) {
   const interleaved = [];
   const seen = new Set();
   const maxLen = Math.max(0, ...buckets.map((b) => b.length));
@@ -64,9 +109,10 @@ export function interleaveAndPaginate(buckets, pageSize) {
       interleaved.push(candidate);
     }
   }
+  const pool = seed ? seededShuffle(interleaved, seed) : interleaved;
   return {
-    items: interleaved.slice(0, pageSize),
-    hasMore: interleaved.length > pageSize,
+    items: pool.slice(0, pageSize),
+    hasMore: pool.length > pageSize,
   };
 }
 
@@ -79,6 +125,7 @@ export async function aggregateFromProviders({
   categoryFromQuery = false,
   page = 1,
   pageSize = 20,
+  seed = null,
 }) {
   const adapters = getActiveAdapters(env, provider);
   if (adapters.length === 0) {
@@ -92,6 +139,9 @@ export async function aggregateFromProviders({
     Math.ceil((pageSize + 1) / adapters.length),
   );
 
+  // Seeded refresh fetches a deeper provider page; pagination within
+  // one seed stays stable because the offset is fixed for that seed.
+  const effectivePage = page + seedPageOffset(seed);
   const settled = await Promise.allSettled(
     adapters.map((adapter) =>
       mode === "search"
@@ -99,11 +149,15 @@ export async function aggregateFromProviders({
             query: query || category || "wallpaper",
             category,
             categoryFromQuery,
-            page,
+            page: effectivePage,
             pageSize: perProviderLimit,
             env,
           })
-        : adapter.getPopular({ page, pageSize: perProviderLimit, env }),
+        : adapter.getPopular({
+            page: effectivePage,
+            pageSize: perProviderLimit,
+            env,
+          }),
     ),
   );
 
@@ -120,6 +174,6 @@ export async function aggregateFromProviders({
     }
   });
 
-  const { items, hasMore } = interleaveAndPaginate(buckets, pageSize);
+  const { items, hasMore } = interleaveAndPaginate(buckets, pageSize, seed);
   return { items, hasMore, errors };
 }

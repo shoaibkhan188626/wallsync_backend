@@ -2,6 +2,8 @@ import { SUPPORTED_PROVIDERS, WALLPAPER_CATEGORIES } from "./constants.js";
 
 export const MAX_QUERY_LENGTH = 100;
 export const MAX_PAGE = 100;
+export const MAX_SEED_LENGTH = 32;
+const SEED_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 /** Parse page/pageSize. Non-numeric input is a 400, not a NaN. */
 export function parsePagination(query) {
@@ -37,4 +39,26 @@ export function parseSearchQuery(query) {
     return { error: `q must be at most ${MAX_QUERY_LENGTH} characters` };
   }
   return { q };
+}
+
+/**
+ * Optional discover seed (pull-to-refresh). Absent -> null (today's
+ * cached deterministic feed). Present must be a short opaque token;
+ * anything else is a 400, never silently ignored, so a malformed
+ * client cannot poison cache keys.
+ */
+export function parseSeed(query) {
+  const raw = query("seed");
+  if (raw === undefined) return { seed: null };
+  if (
+    typeof raw !== "string" ||
+    raw.length === 0 ||
+    raw.length > MAX_SEED_LENGTH ||
+    !SEED_PATTERN.test(raw)
+  ) {
+    return {
+      error: `seed must be 1-${MAX_SEED_LENGTH} characters of letters, digits, "-" or "_"`,
+    };
+  }
+  return { seed: raw };
 }
