@@ -4,8 +4,36 @@ import { createProvider, buildWallpaper } from "../createProvider.js";
 
 const OPENVERSE_API = "https://api.openverse.org/v1/images/";
 
-function mapOpenverseItem(item, categoryHint = null, categoryFromQuery = false) {
-  const previewUrl = item?.thumbnail || item?.url;
+// Openverse's own thumbnail proxy (api.openverse.org/v1/images/<id>/thumb/)
+// returns HTTP 424 for some Wikimedia-sourced items, which left those cards
+// blank in the app even though the original file loads fine. For originals
+// hosted on upload.wikimedia.org, derive Wikimedia's scaled thumbnail
+// instead. 960px is a standard Wikimedia thumb width (arbitrary widths such
+// as 1080px are rejected with HTTP 400). Filename encoding is preserved
+// exactly as it appears in the original URL.
+export function wikimediaThumbUrl(url) {
+  if (!url) return null;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.hostname !== "upload.wikimedia.org") return null;
+  const match = parsed.pathname.match(
+    /^\/wikipedia\/([^/]+)\/([0-9a-f])\/([0-9a-f]{2})\/([^/]+)$/i,
+  );
+  if (!match) return null;
+  const [, project, a, ab, filename] = match;
+  // Only plain raster files follow the 960px-<filename> thumb pattern;
+  // SVG/TIFF originals get a converted suffix, so leave those to the
+  // Openverse thumbnail.
+  if (!/\.(jpe?g|png|gif|webp)$/i.test(filename)) return null;
+  return `https://upload.wikimedia.org/wikipedia/${project}/thumb/${a}/${ab}/${filename}/960px-${filename}`;
+}
+
+export function mapOpenverseItem(item, categoryHint = null, categoryFromQuery = false) {
+  const previewUrl = wikimediaThumbUrl(item?.url) || item?.thumbnail || item?.url;
   const originalUrl = item?.url || previewUrl;
   if (!item?.id || !previewUrl) return null;
   const tags = Array.isArray(item.tags)
