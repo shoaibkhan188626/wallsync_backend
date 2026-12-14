@@ -32,4 +32,8 @@ export const CACHE_TTL_SECONDS = {
   FEED: 900,
   SEARCH: 600,
   DETAILS: 3600,
+  EMPTY: 120, // short TTL so no-result searches do not hammer providers
 };
+
+export const USER_AGENT =
+  "WallSync-API/1.0 (+https://github.com/shoaibkhan188626/wallsync_backend)";
