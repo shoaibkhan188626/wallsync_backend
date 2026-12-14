@@ -1,3 +1,20 @@
+// Fail-closed licence allowlist.
+// Only licences explicitly listed here are accepted. Anything else
+// (NC, ND, GFDL, unknown, missing) returns null and the candidate
+// must be rejected by the caller. verifiedAt is stamped only on a
+// catalog match.
+
+function ccEntry(code, version) {
+  const label = code === "by" ? "BY" : "BY-SA";
+  return {
+    type: `CC ${label} ${version}`,
+    url: `https://creativecommons.org/licenses/${code}/${version}/`,
+    commercialUse: true,
+    redistributionAllowed: true,
+    attributionRequired: true,
+  };
+}
+
 const LICENSE_CATALOG = {
   nasa: {
     type: "Public Domain (NASA)",
@@ -9,27 +26,6 @@ const LICENSE_CATALOG = {
   unsplash: {
     type: "Unsplash License",
     url: "https://unsplash.com/license",
-    commercialUse: true,
-    redistributionAllowed: true,
-    attributionRequired: true,
-  },
-  "cc-by-4.0": {
-    type: "CC BY 4.0",
-    url: "https://creativecommons.org/licenses/by/4.0/",
-    commercialUse: true,
-    redistributionAllowed: true,
-    attributionRequired: true,
-  },
-  "cc-by-sa-4.0": {
-    type: "CC BY-SA 4.0",
-    url: "https://creativecommons.org/licenses/by-sa/4.0/",
-    commercialUse: true,
-    redistributionAllowed: true,
-    attributionRequired: true,
-  },
-  "cc-by-2.0": {
-    type: "CC BY 2.0",
-    url: "https://creativecommons.org/licenses/by/2.0/",
     commercialUse: true,
     redistributionAllowed: true,
     attributionRequired: true,
@@ -50,43 +46,59 @@ const LICENSE_CATALOG = {
   },
 };
 
+// CC BY / BY-SA across the versions providers actually return
+// (Wikimedia commonly serves 2.0/2.5/3.0, Openverse mostly 4.0).
+for (const code of ["by", "by-sa"]) {
+  for (const version of ["1.0", "2.0", "2.5", "3.0", "4.0"]) {
+    LICENSE_CATALOG[`cc-${code}-${version}`] = ccEntry(code, version);
+  }
+}
+
+// Normalise the many shapes providers use into a catalog key:
+//   Openverse:  rawLicense "by" / "by-sa" / "cc0" / "pdm", rawVersion "4.0"
+//   Wikimedia:  "CC BY-SA 4.0", "cc-by-sa-3.0", "CC0", "Public domain"
+function toCatalogKey(rawLicense, rawVersion) {
+  let slug = String(rawLicense || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-");
+  const version = String(rawVersion || "").trim();
+
+  if (!slug) return null;
+  if (slug === "public-domain" || slug === "pd") return "pdm";
+  if (slug === "cc0" || slug.startsWith("cc0-")) return "cc0";
+  if (slug === "pdm") return "pdm";
+
+  // Openverse bare codes: by / by-sa (+ separate version field)
+  if (slug === "by" || slug === "by-sa") {
+    return version ? `cc-${slug}-${version}` : null;
+  }
+  // "cc-by-4.0" already canonical; "cc-by" needs the version field.
+  if (/^cc-(by|by-sa)$/.test(slug)) {
+    return version ? `${slug}-${version}` : null;
+  }
+  return slug;
+}
+
 export function normalizeLicense({
   provider,
   rawLicense,
   rawVersion,
   rawLicenseUrl,
-}) {
-  if (provider === "nasa") {
+} = {}) {
+  if (provider === "nasa" || provider === "unsplash") {
     return {
-      ...LICENSE_CATALOG.nasa,
+      ...LICENSE_CATALOG[provider],
       verifiedAt: new Date().toISOString(),
     };
   }
 
-  if (provider === "unsplash") {
-    return {
-      ...LICENSE_CATALOG.unsplash,
-      verifiedAt: new Date().toISOString(),
-    };
+  const key = toCatalogKey(rawLicense, rawVersion);
+  const matched = key ? LICENSE_CATALOG[key] : null;
+  if (!matched) {
+    return null; // fail closed: NC / ND / unknown / missing
   }
-
-  const slug = String(rawLicense || "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, "-");
-  const version = String(rawVersion || "").trim();
-  const key = version && !slug.includes(version) ? `${slug}-${version}` : slug;
-
-  const fallbackLicense = {
-    type: rawLicense || "Verified Open License",
-    url: rawLicenseUrl || null,
-    commercialUse: null,
-    redistributionAllowed: null,
-    attributionRequired: true,
-  };
-
-  const matched =
-    LICENSE_CATALOG[key] || LICENSE_CATALOG[slug] || fallbackLicense;
 
   return {
     ...matched,

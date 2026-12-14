@@ -14,8 +14,8 @@ function normalizeOpenverseItem(item, categoryHint = null) {
     return null;
   }
 
-  const width = Number(item.width || 1080);
-  const height = Number(item.height || 1920);
+  const width = Number(item.width) || null;
+  const height = Number(item.height) || null;
   const title = item.title || "Openverse Image";
   const tags = Array.isArray(item.tags)
     ? item.tags
@@ -24,6 +24,13 @@ function normalizeOpenverseItem(item, categoryHint = null) {
     : [];
 
   const categories = extractCategories(tags, categoryHint);
+  const license = normalizeLicense({
+    provider: "openverse",
+    rawLicense: item.license,
+    rawVersion: item.license_version,
+    rawLicenseUrl: item.license_url,
+  });
+  if (!license) return null; // fail closed on NC/ND/unknown
 
   const candidate = {
     id: `openverse_${item.id}`,
@@ -39,29 +46,27 @@ function normalizeOpenverseItem(item, categoryHint = null) {
         "https://openverse.org/",
       downloadUrl: originalUrl,
     },
-    license: normalizeLicense({
-      provider: "openverse",
-      rawLicense: item.license,
-      rawVersion: item.license_version,
-      rawLicenseUrl: item.license_url,
-    }),
+    license,
     metadata: {
       title,
       categories,
       width,
       height,
-      orientation: height >= width ? "portrait" : "landscape",
+      orientation: width && height ? (height >= width ? "portrait" : "landscape") : "unknown",
       dominantColor: "#161A22",
       tags,
     },
-    moderation: {
-      status: "approved",
-      qualityScore: 1,
-      contentClassification: [],
-    },
+    moderation: { status: "pending", qualityScore: 0, contentClassification: [] },
   };
 
-  return evaluateWallpaperCandidate(candidate).approved ? candidate : null;
+  const verdict = evaluateWallpaperCandidate(candidate);
+  if (!verdict.approved) return null;
+  candidate.moderation = {
+    status: "approved",
+    qualityScore: verdict.qualityScore,
+    contentClassification: [],
+  };
+  return candidate;
 }
 
 export const openverseAdapter = {
@@ -80,6 +85,13 @@ export const openverseAdapter = {
       "page_size",
       String(Math.min(Math.max(pageSize, 1), 20)),
     );
+    // Provider-side gating: commercially usable + modifiable only
+    // (excludes NC/ND), photographs, portrait, large.
+    url.searchParams.set("license_type", "commercial,modification");
+    url.searchParams.set("license", "by,by-sa,cc0,pdm");
+    url.searchParams.set("categories", "photograph");
+    url.searchParams.set("aspect_ratio", "tall");
+    url.searchParams.set("size", "large");
 
     const response = await fetch(url.toString(), {
       headers: {

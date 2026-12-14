@@ -23,8 +23,8 @@ function normalizeWikimediaPage(page, categoryHint = null) {
     return null;
   }
 
-  const width = Number(imageInfo.width || 1080);
-  const height = Number(imageInfo.height || 1920);
+  const width = Number(imageInfo.width) || null;
+  const height = Number(imageInfo.height) || null;
   const ext = imageInfo.extmetadata || {};
 
   const rawTitle =
@@ -38,7 +38,9 @@ function normalizeWikimediaPage(page, categoryHint = null) {
   const photographer =
     stripHtml(ext.Artist?.value) || "Wikimedia Commons Contributor";
   const licenseShortName =
-    stripHtml(ext.LicenseShortName?.value) || "Wikimedia Commons";
+    stripHtml(ext.License?.value) ||
+    stripHtml(ext.LicenseShortName?.value) ||
+    null;
   const licenseUrl = stripHtml(ext.LicenseUrl?.value) || null;
 
   const rawCategories = stripHtml(ext.Categories?.value)
@@ -47,6 +49,12 @@ function normalizeWikimediaPage(page, categoryHint = null) {
     .filter(Boolean);
 
   const categories = extractCategories(rawCategories, categoryHint);
+  const license = normalizeLicense({
+    provider: "wikimedia",
+    rawLicense: licenseShortName,
+    rawLicenseUrl: licenseUrl,
+  });
+  if (!license) return null; // fail closed on NC/ND/GFDL/unknown/missing
 
   const candidate = {
     id: `wikimedia_${page.pageid}`,
@@ -61,28 +69,27 @@ function normalizeWikimediaPage(page, categoryHint = null) {
         `https://commons.wikimedia.org/?curid=${page.pageid}`,
       downloadUrl: originalUrl,
     },
-    license: normalizeLicense({
-      provider: "wikimedia",
-      rawLicense: licenseShortName,
-      rawLicenseUrl: licenseUrl,
-    }),
+    license,
     metadata: {
       title: rawTitle || "Wikimedia Image",
       categories,
       width,
       height,
-      orientation: height >= width ? "portrait" : "landscape",
+      orientation: width && height ? (height >= width ? "portrait" : "landscape") : "unknown",
       dominantColor: "#1B1E24",
       tags: rawCategories,
     },
-    moderation: {
-      status: "approved",
-      qualityScore: 1,
-      contentClassification: [],
-    },
+    moderation: { status: "pending", qualityScore: 0, contentClassification: [] },
   };
 
-  return evaluateWallpaperCandidate(candidate).approved ? candidate : null;
+  const verdict = evaluateWallpaperCandidate(candidate);
+  if (!verdict.approved) return null;
+  candidate.moderation = {
+    status: "approved",
+    qualityScore: verdict.qualityScore,
+    contentClassification: [],
+  };
+  return candidate;
 }
 
 export const wikimediaAdapter = {
@@ -99,7 +106,10 @@ export const wikimediaAdapter = {
     url.searchParams.set("action", "query");
     url.searchParams.set("format", "json");
     url.searchParams.set("generator", "search");
-    url.searchParams.set("gsrsearch", `filetype:bitmap ${query || "nature"}`);
+    url.searchParams.set(
+      "gsrsearch",
+      `filetype:bitmap filew:>720 fileh:>1080 ${query || "nature"}`,
+    );
     url.searchParams.set("gsrnamespace", "6");
     url.searchParams.set(
       "gsrlimit",

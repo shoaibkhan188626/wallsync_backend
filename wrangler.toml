@@ -7,6 +7,9 @@ ENVIRONMENT = "development"
 MIN_TARGET_WIDTH = "1440"
 MIN_TARGET_HEIGHT = "2560"
 
+# Bindings intentionally left commented: enabling them without real IDs
+# breaks deploy. Create the resources, paste the IDs, then uncomment.
+# Until then cache/upsert no-op (env.DB / env.CACHE absent) by design.
 # Create these in Cloudflare Dashboard or via CLI (`wrangler d1 create wallsync-db` & `wrangler kv namespace create WALLSYNC_CACHE`)
 # [[d1_databases]]
 # binding = "DB"

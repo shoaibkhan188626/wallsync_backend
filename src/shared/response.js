@@ -19,7 +19,7 @@ export function jsonError(c, code, message, status = 400, details = null) {
       error: {
         code,
         message,
-        ...arguments(details ? { details } : {}),
+        ...(details ? { details } : {}),
       },
     },
     status,
