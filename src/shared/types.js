@@ -1,0 +1,55 @@
+// @ts-check
+/**
+ * The wallpaper contract shared by every provider adapter, D1 and
+ * the app. JSDoc typedefs only — no runtime code — so editors and
+ * `tsc --checkJs` can verify shapes without a TypeScript migration.
+ *
+ * @typedef {Object} PhotographerInfo
+ * @property {string|null} id Stable provider identity, or null.
+ * @property {string|null} name
+ * @property {string|null} profileUrl
+ * @property {string|null} avatarUrl Never fabricated.
+ * @property {"api"|"search"|"unsupported"} support
+ *
+ * @typedef {Object} WallpaperSource
+ * @property {string} provider
+ * @property {string} externalId Provider-native id.
+ * @property {string} previewUrl
+ * @property {string} originalUrl
+ * @property {string} [downloadUrl]
+ * @property {string|null} photographer
+ * @property {PhotographerInfo} photographerInfo
+ * @property {string|null} attributionUrl
+ * @property {string|null} sourceUrl
+ *
+ * @typedef {Object} WallpaperLicense
+ * @property {string} type e.g. "CC BY 4.0", "CC0", "Unsplash License".
+ * @property {string|null} url
+ * @property {boolean} attributionRequired
+ * @property {string|null} verifiedAt ISO time when licence verified.
+ *
+ * @typedef {Object} WallpaperMetadata
+ * @property {string} title
+ * @property {string[]} categories App category ids only.
+ * @property {string[]} tags
+ * @property {number|null} width Real dimensions or null, never invented.
+ * @property {number|null} height
+ * @property {"portrait"|"landscape"|"square"|"unknown"} orientation
+ * @property {string|null} dominantColor Hex colour or null.
+ *
+ * @typedef {Object} Wallpaper
+ * @property {string} id `${provider}_${externalId}` style stable id.
+ * @property {WallpaperSource} source
+ * @property {WallpaperLicense} license
+ * @property {WallpaperMetadata} metadata
+ * @property {{status: string, qualityScore: number,
+ *   contentClassification: string[]}} moderation
+ *
+ * @typedef {Object} FeedPage
+ * @property {Wallpaper[]} items
+ * @property {boolean} hasMore Honest: more items were in hand.
+ * @property {{provider: string, message: string}[]} errors
+ * @property {boolean} partial Deadline cut the page short.
+ */
+
+export {};

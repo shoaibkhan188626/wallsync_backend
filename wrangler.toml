@@ -2,13 +2,8 @@ name = "wallsync-api"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
-[vars]
-# NOTE: ENVIRONMENT is not read by the Worker code yet, and the deploy
-# script does not change it. Flip it manually if/when code starts
-# branching on it.
-ENVIRONMENT = "development"
-MIN_TARGET_WIDTH = "1440"
-MIN_TARGET_HEIGHT = "2560"
+[observability]
+enabled = true
 
 # =====================================================================
 # DEPLOY PREP - placeholders, NOT real IDs. Do not invent IDs here.

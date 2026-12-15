@@ -62,3 +62,68 @@ export async function upsertWallpapers(env, wallpapers = []) {
     throw error;
   }
 }
+
+/**
+ * Read one catalogued wallpaper by provider + external id (the
+ * details endpoint). Returns the wallpaper contract shape, or
+ * null when D1 is unbound or the row does not exist. Fields D1
+ * does not store (photographerInfo, dominantColor, verifiedAt)
+ * are honest nulls/unsupported, never fabricated.
+ */
+export async function getWallpaperByExternalId(env, provider, externalId) {
+  if (!env?.DB) return null;
+  const row = await env.DB.prepare(
+    "SELECT * FROM wallpapers WHERE provider = ? AND external_id = ?",
+  )
+    .bind(provider, externalId)
+    .first();
+  if (!row) return null;
+  const parseList = (value) => {
+    try {
+      const parsed = JSON.parse(value || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+  return {
+    id: row.id,
+    source: {
+      provider: row.provider,
+      externalId: row.external_id,
+      previewUrl: row.preview_url,
+      originalUrl: row.original_url,
+      downloadUrl: row.download_url || row.original_url,
+      photographer: row.photographer || null,
+      photographerInfo: {
+        id: null,
+        name: row.photographer || null,
+        profileUrl: null,
+        avatarUrl: null,
+        support: "unsupported",
+      },
+      attributionUrl: row.attribution_url || null,
+      sourceUrl: row.attribution_url || null,
+    },
+    license: {
+      type: row.license_type,
+      url: row.license_url || null,
+      attributionRequired: Boolean(row.attribution_required),
+      verifiedAt: null,
+    },
+    metadata: {
+      title: row.title,
+      categories: parseList(row.categories),
+      tags: parseList(row.tags),
+      width: row.width ?? null,
+      height: row.height ?? null,
+      orientation: row.orientation || "unknown",
+      dominantColor: null,
+    },
+    moderation: {
+      status: row.moderation_status,
+      qualityScore: row.quality_score ?? 0,
+      contentClassification: [],
+    },
+  };
+}
