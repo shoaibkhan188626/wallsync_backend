@@ -1,0 +1,19 @@
+# Move this file to .github/workflows/ci.yml to activate CI.
+# (The Muse GitHub App lacks workflows write permission, so it
+# could not be committed there directly.)
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test

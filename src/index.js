@@ -1,6 +1,16 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { CACHE_TTL_SECONDS, SUPPORTED_PROVIDERS } from "./shared/constants.js";
+import {
+  CACHE_TTL_SECONDS,
+  SUPPORTED_PROVIDERS,
+  WALLPAPER_CATEGORIES,
+} from "./shared/constants.js";
+import { TONES, COLOR_FILTERS } from "./modules/color/colorMath.js";
+import {
+  MAX_PAGE,
+  MAX_QUERY_LENGTH,
+  MAX_SEED_LENGTH,
+} from "./shared/validation.js";
 import { jsonSuccess, jsonError } from "./shared/response.js";
 import {
   parsePagination,
@@ -14,7 +24,10 @@ import {
   getCachedJson,
   setCachedJson,
 } from "./infrastructure/cache/kvCache.js";
-import { upsertWallpapers } from "./infrastructure/database/d1Client.js";
+import {
+  upsertWallpapers,
+  getWallpaperByExternalId,
+} from "./infrastructure/database/d1Client.js";
 import {
   aggregateFromProviders,
   getPhotographerWallpapers,
@@ -51,6 +64,34 @@ app.use("/v1/*", async (c, next) => {
     return jsonError(c, "RATE_LIMITED", "Too many requests", 429);
   }
   return next();
+});
+
+// HTTP caching for feed/config/details GETs: short shared-cache
+// lifetime (KV remains the real cache; this lets CDNs/clients
+// revalidate cheaply) plus a content ETag with 304 handling.
+app.use("/v1/*", async (c, next) => {
+  await next();
+  if (c.req.method !== "GET" || c.res.status !== 200) return;
+  c.header(
+    "Cache-Control",
+    "public, max-age=60, stale-while-revalidate=300",
+  );
+  // Hash without the per-response timestamp, or the ETag would
+  // change every request and revalidation would never hit.
+  const body = (await c.res.clone().text()).replace(
+    /"timestamp":"[^"]*"/,
+    '"timestamp":""',
+  );
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < body.length; i += 1) {
+    hash ^= body.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const etag = `W/"${(hash >>> 0).toString(16)}-${body.length}"`;
+  c.header("ETag", etag);
+  if (c.req.header("if-none-match") === etag) {
+    c.res = new Response(null, { status: 304, headers: c.res.headers });
+  }
 });
 
 app.get("/health", (c) => jsonSuccess(c, { status: "ok" }));
@@ -93,88 +134,115 @@ function feedResponse(c, { items, hasMore, cached, page, pageSize, errors, parti
   });
 }
 
-app.get("/v1/discover", async (c) => {
-  const pagination = parsePagination((k) => c.req.query(k));
+/**
+ * Shared feed query parsing: pagination + provider/category +
+ * tone/color, plus route-specific extras. Returns
+ * { error: {code, message} } or the parsed values, so routes stop
+ * repeating the parse-then-400 chain.
+ */
+function parseFeedParams(c, { seed = false, query = false } = {}) {
+  const get = (k) => c.req.query(k);
+  const pagination = parsePagination(get);
   if (pagination.error) {
-    return jsonError(c, "INVALID_PAGINATION", pagination.error, 400);
+    return { error: { code: "INVALID_PAGINATION", message: pagination.error } };
   }
-  const filters = parseFilters((k) => c.req.query(k));
+  const filters = parseFilters(get);
   if (filters.error) {
-    return jsonError(c, "INVALID_FILTER", filters.error, 400);
+    return { error: { code: "INVALID_FILTER", message: filters.error } };
   }
-  const parsedSeed = parseSeed((k) => c.req.query(k));
-  if (parsedSeed.error) {
-    return jsonError(c, "INVALID_SEED", parsedSeed.error, 400);
-  }
-  const toneColor = parseToneColor((k) => c.req.query(k));
+  const toneColor = parseToneColor(get);
   if (toneColor.error) {
-    return jsonError(c, "INVALID_FILTER", toneColor.error, 400);
+    return { error: { code: "INVALID_FILTER", message: toneColor.error } };
   }
-  const { page, pageSize } = pagination;
-  const { provider, category } = filters;
-  const { seed } = parsedSeed;
-  const { tone, color } = toneColor;
+  const parsed = { ...pagination, ...filters, ...toneColor };
+  if (seed) {
+    const parsedSeed = parseSeed(get);
+    if (parsedSeed.error) {
+      return { error: { code: "INVALID_SEED", message: parsedSeed.error } };
+    }
+    parsed.seed = parsedSeed.seed;
+  }
+  if (query) {
+    const parsedQuery = parseSearchQuery(get);
+    if (parsedQuery.error) {
+      return { error: { code: "INVALID_QUERY", message: parsedQuery.error } };
+    }
+    parsed.q = parsedQuery.q;
+  }
+  return parsed;
+}
 
-  // `provider` (all|nasa|openverse|wikimedia|unsplash|artic|
-  // inaturalist|smithsonian, validated in parseFilters, unknown
-  // is a 400) selects a single adapter and is part of the cache
-  // key; it composes with category/seed/tone/color below.
-  // Unfiltered/unseeded key is unchanged (existing cached feed
-  // keeps working); seed/tone/color each extend the key so a
-  // filtered or refreshed request is never served another page.
-  const filterKey =
-    tone !== "all" || color ? `:tone:${tone}:color:${color || "any"}` : "";
+function toneColorKey({ tone, color }) {
+  return tone !== "all" || color
+    ? `:tone:${tone}:color:${color || "any"}`
+    : "";
+}
+
+/**
+ * Cache-then-load-then-store for feed routes. `loader` returns
+ * {items, hasMore, errors, partial, extra?}; `respond` renders
+ * the page. Cached pages keep their stored extras (e.g.
+ * photographer identity) and report cached: true.
+ */
+async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond }) {
+  const cached = await getCachedJson(c.env, cacheKey);
+  if (cached && (cached.items || cached.photographer)) {
+    return respond({ ...cached, errors: [], cached: true, page, pageSize });
+  }
+  const { items, hasMore, errors = [], partial, extra = {} } = await loader();
+  const isPartial = Boolean(partial) || errors.length > 0;
+  cacheAndStore(c, cacheKey, items, hasMore, ttl, isPartial, extra);
+  return respond({
+    items,
+    hasMore,
+    errors,
+    partial: isPartial,
+    cached: false,
+    page,
+    pageSize,
+    ...extra,
+  });
+}
+
+app.get("/v1/discover", async (c) => {
+  const params = parseFeedParams(c, { seed: true });
+  if (params.error) {
+    return jsonError(c, params.error.code, params.error.message, 400);
+  }
+  const { page, pageSize, provider, category, seed, tone, color } = params;
   const cacheKey =
     `discover:${provider}:${category}:p${page}:s${pageSize}` +
     (seed ? `:seed:${seed}` : "") +
-    filterKey;
-  const cached = await getCachedJson(c.env, cacheKey);
-  if (cached) {
-    return feedResponse(c, { ...cached, cached: true, page, pageSize });
-  }
-
-  const mode = category !== "all" ? "search" : "popular";
-  const { items, hasMore, errors, partial } = await aggregateFromProviders({
-    env: c.env,
-    mode,
-    provider,
-    query: category !== "all" ? `${category} photography` : "",
-    category: category !== "all" ? category : null,
-    categoryFromQuery: category !== "all",
+    toneColorKey(params);
+  return cachedFeed(c, {
+    cacheKey,
+    ttl: CACHE_TTL_SECONDS.FEED,
     page,
     pageSize,
-    seed,
-    tone,
-    color,
+    loader: () =>
+      aggregateFromProviders({
+        env: c.env,
+        mode: category !== "all" ? "search" : "popular",
+        provider,
+        query: category !== "all" ? `${category} photography` : "",
+        category: category !== "all" ? category : null,
+        categoryFromQuery: category !== "all",
+        page,
+        pageSize,
+        seed,
+        tone,
+        color,
+      }),
+    respond: (result) => feedResponse(c, result),
   });
-
-  const isPartial = Boolean(partial) || errors.length > 0;
-  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.FEED, isPartial);
-  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors, partial: isPartial });
 });
 
 app.get("/v1/search", async (c) => {
-  const pagination = parsePagination((k) => c.req.query(k));
-  if (pagination.error) {
-    return jsonError(c, "INVALID_PAGINATION", pagination.error, 400);
+  const params = parseFeedParams(c, { query: true });
+  if (params.error) {
+    return jsonError(c, params.error.code, params.error.message, 400);
   }
-  const filters = parseFilters((k) => c.req.query(k));
-  if (filters.error) {
-    return jsonError(c, "INVALID_FILTER", filters.error, 400);
-  }
-  const parsedQuery = parseSearchQuery((k) => c.req.query(k));
-  if (parsedQuery.error) {
-    return jsonError(c, "INVALID_QUERY", parsedQuery.error, 400);
-  }
-  const toneColor = parseToneColor((k) => c.req.query(k));
-  if (toneColor.error) {
-    return jsonError(c, "INVALID_FILTER", toneColor.error, 400);
-  }
-  const { page, pageSize } = pagination;
-  const { provider, category } = filters;
-  const { tone, color } = toneColor;
-  const query = parsedQuery.q;
-
+  const { page, pageSize, provider, category, tone, color, q: query } = params;
   if (!query && category === "all") {
     return jsonError(
       c,
@@ -183,33 +251,29 @@ app.get("/v1/search", async (c) => {
       400,
     );
   }
-
-  const filterKey =
-    tone !== "all" || color ? `:tone:${tone}:color:${color || "any"}` : "";
   const cacheKey =
     `search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
-    filterKey;
-  const cached = await getCachedJson(c.env, cacheKey);
-  if (cached) {
-    return feedResponse(c, { ...cached, cached: true, page, pageSize });
-  }
-
-  const { items, hasMore, errors, partial } = await aggregateFromProviders({
-    env: c.env,
-    mode: "search",
-    provider,
-    query,
-    category: category !== "all" ? category : null,
-    categoryFromQuery: false,
+    toneColorKey(params);
+  return cachedFeed(c, {
+    cacheKey,
+    ttl: CACHE_TTL_SECONDS.SEARCH,
     page,
     pageSize,
-    tone,
-    color,
+    loader: () =>
+      aggregateFromProviders({
+        env: c.env,
+        mode: "search",
+        provider,
+        query,
+        category: category !== "all" ? category : null,
+        categoryFromQuery: false,
+        page,
+        pageSize,
+        tone,
+        color,
+      }),
+    respond: (result) => feedResponse(c, result),
   });
-
-  const isPartial = Boolean(partial) || errors.length > 0;
-  cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.SEARCH, isPartial);
-  return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors, partial: isPartial });
 });
 
 /**
@@ -268,38 +332,88 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
   const cacheKey =
     `photographer:${provider}:${encodeURIComponent(id)}` +
     `:p${page}:s${pageSize}`;
-  const cached = await getCachedJson(c.env, cacheKey);
-  if (cached?.photographer) {
-    return respond({ ...cached, errors: [], cached: true });
-  }
-
-  const { items, hasMore, errors, partial, photographer } =
-    await getPhotographerWallpapers({
-      provider,
-      id,
-      page,
-      pageSize,
-      env: c.env,
-    });
-
-  const isPartial = Boolean(partial) || errors.length > 0;
-  cacheAndStore(
-    c,
+  return cachedFeed(c, {
     cacheKey,
-    items,
-    hasMore,
-    CACHE_TTL_SECONDS.FEED,
-    isPartial,
-    { photographer },
-  );
-  return respond({
-    items,
-    hasMore,
-    photographer,
-    errors,
-    partial: isPartial,
-    cached: false,
+    ttl: CACHE_TTL_SECONDS.FEED,
+    page,
+    pageSize,
+    loader: async () => {
+      const result = await getPhotographerWallpapers({
+        provider,
+        id,
+        page,
+        pageSize,
+        env: c.env,
+      });
+      return { ...result, extra: { photographer: result.photographer } };
+    },
+    respond,
   });
+});
+
+/**
+ * Client contract discovery: categories, providers, tones,
+ * colours and limits, so the app stops hard-coding copies that
+ * drift from the backend. Additive; old clients ignore it.
+ */
+app.get("/v1/config", (c) =>
+  jsonSuccess(c, {
+    providers: ["all", ...SUPPORTED_PROVIDERS],
+    categories: ["all", ...WALLPAPER_CATEGORIES],
+    tones: TONES,
+    colors: COLOR_FILTERS,
+    limits: {
+      maxPage: MAX_PAGE,
+      minPageSize: 6,
+      maxPageSize: 40,
+      defaultPageSize: 20,
+      maxQueryLength: MAX_QUERY_LENGTH,
+      maxSeedLength: MAX_SEED_LENGTH,
+    },
+  }),
+);
+
+/**
+ * One wallpaper by provider + external id:
+ * GET /v1/wallpapers/:provider/:id
+ * Served from the details cache, else the D1 catalogue (rows are
+ * upserted by feed requests), then cached for DETAILS TTL.
+ * A wallpaper the catalogue has never seen is an honest 404 —
+ * providers have no uniform get-by-id, and inventing one per
+ * adapter is ingestion-era work.
+ */
+app.get("/v1/wallpapers/:provider/:id", async (c) => {
+  const provider = String(c.req.param("provider") || "").toLowerCase();
+  if (!SUPPORTED_PROVIDERS.includes(provider)) {
+    return jsonError(
+      c,
+      "UNKNOWN_PROVIDER",
+      `Unsupported provider: ${provider}`,
+      400,
+    );
+  }
+  const id = String(c.req.param("id") || "").trim();
+  if (!id) {
+    return jsonError(c, "INVALID_ID", "Wallpaper id is required", 400);
+  }
+  const cacheKey = `details:${provider}:${encodeURIComponent(id)}`;
+  const cached = await getCachedJson(c.env, cacheKey);
+  if (cached) {
+    return jsonSuccess(c, cached, { cached: true });
+  }
+  const wallpaper = await getWallpaperByExternalId(c.env, provider, id);
+  if (!wallpaper) {
+    return jsonError(
+      c,
+      "NOT_FOUND",
+      `Wallpaper ${provider}/${id} is not in the catalogue`,
+      404,
+    );
+  }
+  c.executionCtx?.waitUntil(
+    setCachedJson(c.env, cacheKey, wallpaper, CACHE_TTL_SECONDS.DETAILS),
+  );
+  return jsonSuccess(c, wallpaper, { cached: false });
 });
 
 // Reserved behaviour: download route unchanged (see unsplashAdapter note).

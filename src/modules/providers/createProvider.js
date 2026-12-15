@@ -1,3 +1,4 @@
+// @ts-check
 import { evaluateWallpaperCandidate } from "../moderation/qualityFilter.js";
 import { USER_AGENT } from "../../shared/constants.js";
 import { normalizeHexColor } from "../color/colorMath.js";
@@ -83,6 +84,11 @@ export async function fetchJson(
 }
 
 /**
+ * @param {{id: string, source: import("../../shared/types.js").WallpaperSource,
+ *   license: import("../../shared/types.js").WallpaperLicense,
+ *   metadata: import("../../shared/types.js").WallpaperMetadata}} candidate
+ * @returns {import("../../shared/types.js").Wallpaper|null}
+ *
  * Build a normalized wallpaper candidate and run it through the quality
  * gate. Returns null when rejected (including unverified licence), so
  * adapters never hardcode an approved verdict.

@@ -13,7 +13,13 @@ licence-checked feed for the WallSync app.
 | `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=` | Popular feed, or category feed |
 | `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=` | Search; `q` or category required |
 | `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=` | One photographer's works (see below) |
+| `GET /v1/config` | Client contract: providers, categories, tones, colours, limits |
+| `GET /v1/wallpapers/:provider/:id` | One catalogued wallpaper by external id (404 if never seen) |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
+
+GET responses carry `Cache-Control: public, max-age=60,
+stale-while-revalidate=300` and a content `ETag` (304 on
+`If-None-Match`).
 
 Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } }`.
 `hasMore` is true only when more items were in hand than the page
