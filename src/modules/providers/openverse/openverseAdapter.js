@@ -161,5 +161,7 @@ function openverseUrl({ query = null, creator = null, page, pageSize }) {
   url.searchParams.set("categories", "photograph");
   url.searchParams.set("aspect_ratio", "tall");
   url.searchParams.set("size", "large");
+  // Explicit, not upstream default: never surface sensitive results.
+  url.searchParams.set("include_sensitive_results", "false");
   return url.toString();
 }

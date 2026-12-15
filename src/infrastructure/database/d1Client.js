@@ -73,7 +73,7 @@ export async function upsertWallpapers(env, wallpapers = []) {
 export async function getWallpaperByExternalId(env, provider, externalId) {
   if (!env?.DB) return null;
   const row = await env.DB.prepare(
-    "SELECT * FROM wallpapers WHERE provider = ? AND external_id = ?",
+    "SELECT * FROM wallpapers WHERE provider = ? AND external_id = ? AND moderation_status = 'approved'",
   )
     .bind(provider, externalId)
     .first();

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS wallpapers (
     orientation TEXT NOT NULL DEFAULT 'unknown',
     categories TEXT NOT NULL DEFAULT '[]',
     tags TEXT NOT NULL DEFAULT '[]',
-    moderation_status TEXT NOT NULL DEFAULT 'approved',
+    moderation_status TEXT NOT NULL DEFAULT 'pending',
     quality_score REAL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(provider, external_id)
