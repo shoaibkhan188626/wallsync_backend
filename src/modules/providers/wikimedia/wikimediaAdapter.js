@@ -1,11 +1,41 @@
 import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
-import { createProvider, buildWallpaper } from "../createProvider.js";
+import {
+  createProvider,
+  buildWallpaper,
+  cleanIdentity,
+  photographerInfo,
+} from "../createProvider.js";
 
 const WIKIMEDIA_API = "https://commons.wikimedia.org/w/api.php";
 
 function stripHtml(raw = "") {
   return String(raw).replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+// Artist values that credit nobody in particular; offering a
+// works page for them would search a generic phrase.
+const GENERIC_ARTISTS = new Set([
+  "unknown author",
+  "unknown",
+  "anonymous",
+  "unknown photographer",
+  "unknown artist",
+]);
+
+/**
+ * Profile URL from the Artist HTML when it links somewhere real
+ * (a Commons User: page, Wikipedia, Wikidata — all seen live
+ * 2026-12-15). Only payload-supplied hrefs, normalised to https;
+ * never constructed from the name.
+ */
+function artistProfileUrl(rawArtistHtml) {
+  const href = /href="([^"]+)"/i.exec(String(rawArtistHtml || ""))?.[1];
+  if (!href) return null;
+  const decoded = href.replace(/&amp;/g, "&");
+  if (decoded.startsWith("//")) return `https:${decoded}`;
+  if (decoded.startsWith("/")) return `https://commons.wikimedia.org${decoded}`;
+  return decoded.startsWith("https://") ? decoded : null;
 }
 
 // Quality audit 2026-12-15, live sample: the preview thumb is an
@@ -55,6 +85,21 @@ export function mapWikimediaPage(page, categoryHint = null, categoryFromQuery = 
       previewUrl,
       originalUrl,
       photographer: stripHtml(ext.Artist?.value) || "Wikimedia Commons Contributor",
+      // Search-fallback identity: the artist name itself. A
+      // missing or generic ("Unknown author") artist is not a
+      // usable identity. No avatar in the payload.
+      photographerInfo: (() => {
+        const name = cleanIdentity(stripHtml(ext.Artist?.value));
+        if (!name || GENERIC_ARTISTS.has(name.toLowerCase())) {
+          return photographerInfo();
+        }
+        return photographerInfo({
+          id: name,
+          name,
+          profileUrl: artistProfileUrl(ext.Artist?.value),
+          support: "search",
+        });
+      })(),
       attributionUrl: imageInfo.descriptionurl || `https://commons.wikimedia.org/?curid=${page.pageid}`,
       downloadUrl: originalUrl,
     },
@@ -78,27 +123,42 @@ export const wikimediaAdapter = createProvider({
   name: "wikimedia",
   popularQuery: "landscape mountain sky architecture",
   buildSearchUrl({ query, page, pageSize }) {
-    // Offset must stride by the capped limit actually requested,
-    // not the raw ask, or backfill pages skip results.
-    const limit = Math.min(Math.max(pageSize, 1), 50);
-    const offset = Math.max(0, (page - 1) * limit);
-    const url = new URL(WIKIMEDIA_API);
-    url.searchParams.set("action", "query");
-    url.searchParams.set("format", "json");
-    url.searchParams.set("generator", "search");
-    url.searchParams.set("gsrsearch", `filetype:bitmap filew:>720 fileh:>1080 ${query || "nature"}`);
-    url.searchParams.set("gsrnamespace", "6");
-    url.searchParams.set("gsrlimit", String(limit));
-    url.searchParams.set("gsroffset", String(offset));
-    url.searchParams.set("prop", "imageinfo");
-    url.searchParams.set("iiprop", "url|size|extmetadata");
-    // 960 is a standard thumb width; asking for 900 bucketed
-    // up to 960 anyway, so request what is actually served.
-    url.searchParams.set("iiurlwidth", "960");
-    return url.toString();
+    return wikimediaSearchUrl({ terms: query || "nature", page, pageSize });
+  },
+  photographer: {
+    support: "search",
+    buildUrl({ id, page, pageSize }) {
+      // Quoted exact-phrase artist search: unquoted, a name with
+      // diacritics returned 0 live (2026-12-15); quoted, the
+      // first 50 results were all that artist. Results are still
+      // post-filtered to exact artist matches by the factory.
+      const phrase = `"${id.replace(/["\\]/g, " ").trim()}"`;
+      return wikimediaSearchUrl({ terms: phrase, page, pageSize });
+    },
   },
   // `index` carries generator-search relevance order.
   extractItems: (json) =>
     Object.values(json?.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)),
   mapItem: mapWikimediaPage,
 });
+
+function wikimediaSearchUrl({ terms, page, pageSize }) {
+  // Offset must stride by the capped limit actually requested,
+  // not the raw ask, or backfill pages skip results.
+  const limit = Math.min(Math.max(pageSize, 1), 50);
+  const offset = Math.max(0, (page - 1) * limit);
+  const url = new URL(WIKIMEDIA_API);
+  url.searchParams.set("action", "query");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("generator", "search");
+  url.searchParams.set("gsrsearch", `filetype:bitmap filew:>720 fileh:>1080 ${terms}`);
+  url.searchParams.set("gsrnamespace", "6");
+  url.searchParams.set("gsrlimit", String(limit));
+  url.searchParams.set("gsroffset", String(offset));
+  url.searchParams.set("prop", "imageinfo");
+  url.searchParams.set("iiprop", "url|size|extmetadata");
+  // 960 is a standard thumb width; asking for 900 bucketed
+  // up to 960 anyway, so request what is actually served.
+  url.searchParams.set("iiurlwidth", "960");
+  return url.toString();
+}

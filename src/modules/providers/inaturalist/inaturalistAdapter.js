@@ -1,6 +1,11 @@
 import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
-import { createProvider, buildWallpaper } from "../createProvider.js";
+import {
+  createProvider,
+  buildWallpaper,
+  cleanIdentity,
+  photographerInfo,
+} from "../createProvider.js";
 
 const INAT_API = "https://api.inaturalist.org/v1/observations";
 const ALLOWED_LICENSES = new Set(["cc0", "cc-by", "cc-by-sa"]);
@@ -71,6 +76,24 @@ export function mapInaturalistItem(
         observation.user?.name ||
         observation.user?.login ||
         "iNaturalist contributor",
+      // Stable identity is the numeric user id (login when the id
+      // is absent); observations?user_id accepts either (verified
+      // live 2026-12-15). icon_url/icon are payload-supplied
+      // avatars. A name with neither id nor login is not fetchable.
+      photographerInfo: (() => {
+        const user = observation.user || {};
+        const login = cleanIdentity(user.login);
+        const name = cleanIdentity(user.name) || login;
+        const profileUrl = login
+          ? `https://www.inaturalist.org/people/${encodeURIComponent(login)}`
+          : null;
+        const avatarUrl =
+          cleanIdentity(user.icon_url) || cleanIdentity(user.icon);
+        const id = cleanIdentity(user.id) || login;
+        return id
+          ? photographerInfo({ id, name, profileUrl, avatarUrl, support: "api" })
+          : photographerInfo({ name, profileUrl, avatarUrl });
+      })(),
       attributionUrl:
         observation.uri ||
         `https://www.inaturalist.org/observations/${observation.id}`,
@@ -96,40 +119,51 @@ export function mapInaturalistItem(
   });
 }
 
+function observationsUrl({ taxonName = null, userId = null, page, pageSize }) {
+  const url = new URL(INAT_API);
+  if (taxonName) url.searchParams.set("taxon_name", taxonName);
+  if (userId) url.searchParams.set("user_id", userId);
+  url.searchParams.set("photo_license", "cc0,cc-by,cc-by-sa");
+  url.searchParams.set("quality_grade", "research");
+  url.searchParams.set("photos", "true");
+  url.searchParams.set("order_by", "votes");
+  url.searchParams.set("order", "desc");
+  url.searchParams.set("page", String(page));
+  // Overfetch: most observation photos are landscape and the
+  // portrait gate rejects them.
+  url.searchParams.set(
+    "per_page",
+    String(Math.min(Math.max(pageSize * 5, 1), 100)),
+  );
+  return url.toString();
+}
+
 export const inaturalistAdapter = createProvider({
   name: "inaturalist",
   buildSearchUrl({ query, page, pageSize }) {
-    const url = new URL(INAT_API);
-    if (query) url.searchParams.set("taxon_name", query);
-    url.searchParams.set("photo_license", "cc0,cc-by,cc-by-sa");
-    url.searchParams.set("quality_grade", "research");
-    url.searchParams.set("photos", "true");
-    url.searchParams.set("order_by", "votes");
-    url.searchParams.set("order", "desc");
-    url.searchParams.set("page", String(page));
-    // Overfetch: most observation photos are landscape and the
-    // portrait gate rejects them.
-    url.searchParams.set(
-      "per_page",
-      String(Math.min(Math.max(pageSize * 5, 1), 100)),
-    );
-    return url.toString();
+    return observationsUrl({ taxonName: query, page, pageSize });
   },
   // Popular = most-voted research-grade observations, no taxon.
   buildPopularUrl({ page, pageSize }) {
-    const url = new URL(INAT_API);
-    url.searchParams.set("photo_license", "cc0,cc-by,cc-by-sa");
-    url.searchParams.set("quality_grade", "research");
-    url.searchParams.set("photos", "true");
-    url.searchParams.set("order_by", "votes");
-    url.searchParams.set("order", "desc");
-    url.searchParams.set("page", String(page));
-    url.searchParams.set(
-      "per_page",
-      String(Math.min(Math.max(pageSize * 5, 1), 100)),
-    );
-    return url.toString();
+    return observationsUrl({ page, pageSize });
   },
   extractItems: (json) => json?.results || [],
   mapItem: mapInaturalistItem,
+  photographer: {
+    // Ids/logins contain no spaces; a display name is not a
+    // fetchable iNaturalist identity.
+    support: (id) => (/\s/.test(id) ? "unsupported" : "api"),
+    buildUrl({ id, page, pageSize }) {
+      // Same licence/quality filters as search; mapInaturalistItem
+      // still rechecks the per-photo licence fail-closed.
+      return observationsUrl({ userId: id, page, pageSize });
+    },
+    match(wallpaper, raw, id) {
+      const user = raw?.user || {};
+      return (
+        String(user.id ?? "") === id ||
+        String(user.login || "").toLowerCase() === id.toLowerCase()
+      );
+    },
+  },
 });

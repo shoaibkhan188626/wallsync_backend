@@ -1,6 +1,11 @@
 import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
-import { createProvider, buildWallpaper } from "../createProvider.js";
+import {
+  createProvider,
+  buildWallpaper,
+  cleanIdentity,
+  photographerInfo,
+} from "../createProvider.js";
 
 const NASA_IMAGES_API = "https://images-api.nasa.gov";
 
@@ -84,6 +89,16 @@ export function mapNasaItem(item, categoryHint = null, categoryFromQuery = false
       previewUrl,
       originalUrl,
       photographer: data.photographer || data.center || "NASA",
+      // Search-fallback identity: the photographer credit when
+      // present, else the center. No profile/avatar in the
+      // payload. Neither credit nor center = no usable identity.
+      photographerInfo: (() => {
+        const identity =
+          cleanIdentity(data.photographer) || cleanIdentity(data.center);
+        return identity
+          ? photographerInfo({ id: identity, name: identity, support: "search" })
+          : photographerInfo();
+      })(),
       attributionUrl: `https://images.nasa.gov/details/${encodeURIComponent(data.nasa_id)}`,
       downloadUrl: originalUrl,
     },
@@ -106,13 +121,42 @@ export const nasaAdapter = createProvider({
   name: "nasa",
   popularQuery: "nebula galaxy earth",
   buildSearchUrl({ query, page, pageSize }) {
-    const url = new URL(`${NASA_IMAGES_API}/search`);
-    url.searchParams.set("q", query || "space");
-    url.searchParams.set("media_type", "image");
-    url.searchParams.set("page", String(page));
-    url.searchParams.set("page_size", String(Math.max(pageSize, 20)));
-    return url.toString();
+    return nasaSearchUrl({ q: query || "space", page, pageSize });
   },
   extractItems: (json) => json?.collection?.items || [],
   mapItem: mapNasaItem,
+  photographer: {
+    support: "search",
+    // The id is a photographer credit or a center, and the
+    // endpoint cannot tell which. photographer=<id> is tried
+    // first (exact-credit matches, verified live 2026-12-15);
+    // when a page yields no matched items, center=<id> is tried
+    // for the same page. q=<name> is not used: it returned 0 for
+    // a real credit containing a slash.
+    buildUrl({ id, page, pageSize }) {
+      return nasaSearchUrl({ photographer: id, page, pageSize });
+    },
+    fallbackBuildUrl({ id, page, pageSize }) {
+      return nasaSearchUrl({ center: id, page, pageSize });
+    },
+    match(_wallpaper, raw, id) {
+      const data = raw?.data?.[0] || {};
+      const wanted = id.toLowerCase();
+      return (
+        String(data.photographer || "").trim().toLowerCase() === wanted ||
+        String(data.center || "").trim().toLowerCase() === wanted
+      );
+    },
+  },
 });
+
+function nasaSearchUrl({ q = null, photographer = null, center = null, page, pageSize }) {
+  const url = new URL(`${NASA_IMAGES_API}/search`);
+  if (q) url.searchParams.set("q", q);
+  if (photographer) url.searchParams.set("photographer", photographer);
+  if (center) url.searchParams.set("center", center);
+  url.searchParams.set("media_type", "image");
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("page_size", String(Math.max(pageSize, 20)));
+  return url.toString();
+}

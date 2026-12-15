@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { CACHE_TTL_SECONDS } from "./shared/constants.js";
+import { CACHE_TTL_SECONDS, SUPPORTED_PROVIDERS } from "./shared/constants.js";
 import { jsonSuccess, jsonError } from "./shared/response.js";
 import {
   parsePagination,
@@ -17,6 +17,7 @@ import {
 import { upsertWallpapers } from "./infrastructure/database/d1Client.js";
 import {
   aggregateFromProviders,
+  getPhotographerWallpapers,
   getProviderAdapter,
 } from "./modules/providers/providerRegistry.js";
 
@@ -54,12 +55,12 @@ app.use("/v1/*", async (c, next) => {
 
 app.get("/health", (c) => jsonSuccess(c, { status: "ok" }));
 
-function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false) {
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}) {
   const jobs = [
     setCachedJson(
       c.env,
       cacheKey,
-      { items, hasMore, ...(partial ? { partial: true } : {}) },
+      { items, hasMore, ...extra, ...(partial ? { partial: true } : {}) },
       // A partial page (aggregation deadline cut a provider or
       // colour extraction) or an empty page is cached only
       // briefly, so a degraded result does not stick for the
@@ -209,6 +210,96 @@ app.get("/v1/search", async (c) => {
   const isPartial = Boolean(partial) || errors.length > 0;
   cacheAndStore(c, cacheKey, items, hasMore, CACHE_TTL_SECONDS.SEARCH, isPartial);
   return feedResponse(c, { items, hasMore, cached: false, page, pageSize, errors, partial: isPartial });
+});
+
+/**
+ * Photographer's works: GET /v1/photographers/:provider/:id/wallpapers
+ * The id is source.photographerInfo.id from any feed item
+ * (URL-encoded by the client; Hono hands it back decoded).
+ * Response data is the feed shape — {items, page, pageSize,
+ * hasMore, partial/providerWarnings when applicable} — plus
+ * photographer {provider, id, name, profileUrl, avatarUrl,
+ * support}; pagination/photographer are mirrored in meta like the
+ * other feeds. Unknown provider is a 400; an unsupported identity
+ * is a 200 empty page with support "unsupported". Rate limiting
+ * is the shared /v1/* middleware above.
+ */
+app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
+  const provider = String(c.req.param("provider") || "").toLowerCase();
+  if (!SUPPORTED_PROVIDERS.includes(provider)) {
+    return jsonError(
+      c,
+      "UNKNOWN_PROVIDER",
+      `Unsupported provider: ${provider}`,
+      400,
+    );
+  }
+  const pagination = parsePagination((k) => c.req.query(k));
+  if (pagination.error) {
+    return jsonError(c, "INVALID_PAGINATION", pagination.error, 400);
+  }
+  const { page, pageSize } = pagination;
+  const id = String(c.req.param("id") || "").trim();
+
+  const respond = ({ items, hasMore, photographer, errors, partial, cached }) =>
+    jsonSuccess(
+      c,
+      {
+        items,
+        page,
+        pageSize,
+        hasMore: Boolean(hasMore),
+        photographer,
+        ...(partial ? { partial: true } : {}),
+        ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
+      },
+      {
+        cached,
+        page,
+        pageSize,
+        count: items.length,
+        hasMore: Boolean(hasMore),
+        photographer,
+        ...(partial ? { partial: true } : {}),
+        ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
+      },
+    );
+
+  const cacheKey =
+    `photographer:${provider}:${encodeURIComponent(id)}` +
+    `:p${page}:s${pageSize}`;
+  const cached = await getCachedJson(c.env, cacheKey);
+  if (cached?.photographer) {
+    return respond({ ...cached, errors: [], cached: true });
+  }
+
+  const { items, hasMore, errors, partial, photographer } =
+    await getPhotographerWallpapers({
+      provider,
+      id,
+      page,
+      pageSize,
+      env: c.env,
+    });
+
+  const isPartial = Boolean(partial) || errors.length > 0;
+  cacheAndStore(
+    c,
+    cacheKey,
+    items,
+    hasMore,
+    CACHE_TTL_SECONDS.FEED,
+    isPartial,
+    { photographer },
+  );
+  return respond({
+    items,
+    hasMore,
+    photographer,
+    errors,
+    partial: isPartial,
+    cached: false,
+  });
 });
 
 // Reserved behaviour: download route unchanged (see unsplashAdapter note).

@@ -12,6 +12,7 @@ licence-checked feed for the WallSync app.
 | `GET /health` | `{ status: "ok" }` |
 | `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=` | Popular feed, or category feed |
 | `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=` | Search; `q` or category required |
+| `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=` | One photographer's works (see below) |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
 
 Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } }`.
@@ -31,6 +32,24 @@ request timeout. Provider fetches retry once on 429/5xx only,
 never on timeout. NASA items serve the payload's canonical
 (~orig) rendition as `originalUrl`/`downloadUrl` and ~medium as
 `previewUrl`.
+
+Photographer identity: every wallpaper carries
+`source.photographerInfo = { id, name, profileUrl, avatarUrl, support }`
+(additive; `source.photographer` is unchanged). `support` is `api`
+when the provider can filter by that identity (Unsplash username,
+iNaturalist user id/login, Artic `artist_id`, Openverse `creator=`),
+`search` when works are found by searching the credited name and
+post-filtering to exact matches (NASA photographer/center, Wikimedia
+artist, Smithsonian artist/data source, plus name-only payloads from
+Unsplash/Artic), or `unsupported` when there is no usable identity
+(`id: null`). `avatarUrl`/`profileUrl` come from the provider
+payload only and are `null` when it supplies none. The works route
+takes that `id` back (URL-encoded) and returns
+`data: { items, page, pageSize, hasMore, photographer }` (pagination
+and photographer mirrored in `meta`), through the same quality gate,
+licence fail-closed rules, backfill and ~6s deadline as the feeds.
+Unknown provider is a 400; an unsupported identity is a 200 empty
+page with `support: "unsupported"`.
 
 Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian`,
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
