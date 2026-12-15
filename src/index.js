@@ -37,6 +37,20 @@ import {
 const app = new Hono();
 const rateLimiter = createRateLimiter(RATE_LIMIT);
 
+// Request IDs: honour a sane inbound X-Request-Id, else mint one.
+// Echoed on every response and included in error logs so a client
+// report can be correlated with Worker logs.
+app.use("*", async (c, next) => {
+  const inbound = c.req.header("x-request-id");
+  const requestId =
+    inbound && /^[A-Za-z0-9._-]{1,128}$/.test(inbound)
+      ? inbound
+      : crypto.randomUUID();
+  c.set("requestId", requestId);
+  await next();
+  c.header("X-Request-Id", requestId);
+});
+
 // CORS: native app needs none. Browser origins are allowed only when
 // explicitly listed in CORS_ALLOWED_ORIGINS (comma-separated).
 app.use("*", async (c, next) => {
@@ -114,7 +128,7 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
   }
   c.executionCtx?.waitUntil(
     Promise.all(jobs).catch((error) =>
-      console.error("[wallsync-api] background store failed:", error),
+      console.error(`[wallsync-api] [${c.get("requestId")}] background store failed:`, error),
     ),
   );
 }
@@ -449,7 +463,7 @@ app.notFound((c) =>
 );
 
 app.onError((err, c) => {
-  console.error("[wallsync-api] Unhandled error:", err);
+  console.error(`[wallsync-api] [${c.get("requestId")}] Unhandled error:`, err);
   return jsonError(c, "INTERNAL_ERROR", "Unexpected server error.", 500);
 });
 
