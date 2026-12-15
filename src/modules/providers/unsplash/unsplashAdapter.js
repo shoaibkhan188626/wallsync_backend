@@ -3,7 +3,7 @@ import {
   extractCategories,
   evaluateWallpaperCandidate,
 } from "../../moderation/qualityFilter.js";
-import { createProvider } from "../createProvider.js";
+import { createProvider, cleanIdentity, photographerInfo } from "../createProvider.js";
 import { normalizeHexColor } from "../../color/colorMath.js";
 
 const UNSPLASH_API = "https://api.unsplash.com";
@@ -81,6 +81,40 @@ export function normalizeUnsplashPhoto(photo, categoryHint = null, categoryFromQ
       originalUrl,
       photographer:
         photo.user?.name || photo.user?.username || "Unsplash Photographer",
+      // Username is the stable identity /users/{username}/photos
+      // accepts. A name-only payload falls back to search-by-name;
+      // neither means no usable identity. Avatar only when the
+      // payload supplies a profile image.
+      photographerInfo: (() => {
+        const username = cleanIdentity(photo.user?.username);
+        const name = cleanIdentity(photo.user?.name);
+        const profileUrl = photo.user?.links?.html
+          ? `${photo.user.links.html}${utm}`
+          : null;
+        const avatarUrl =
+          cleanIdentity(photo.user?.profile_image?.medium) ||
+          cleanIdentity(photo.user?.profile_image?.small) ||
+          cleanIdentity(photo.user?.profile_image?.large);
+        if (username) {
+          return photographerInfo({
+            id: username,
+            name: name || username,
+            profileUrl,
+            avatarUrl,
+            support: "api",
+          });
+        }
+        if (name) {
+          return photographerInfo({
+            id: name,
+            name,
+            profileUrl,
+            avatarUrl,
+            support: "search",
+          });
+        }
+        return photographerInfo({ profileUrl, avatarUrl });
+      })(),
       attributionUrl,
       downloadUrl: photo.links?.download_location || originalUrl,
     },
@@ -143,6 +177,33 @@ export const unsplashAdapter = createProvider({
   },
   extractItems: (json) => (Array.isArray(json) ? json : json?.results || []),
   mapItem: normalizeUnsplashPhoto,
+  photographer: {
+    // Usernames contain no spaces; an id with a space is a display
+    // name from a username-less payload, fetched by search.
+    support: (id) => (/\s/.test(id) ? "search" : "api"),
+    buildUrl({ id, page, pageSize }) {
+      const perPage = String(Math.min(Math.max(pageSize, 1), 30));
+      if (/\s/.test(id)) {
+        const url = new URL(`${UNSPLASH_API}/search/photos`);
+        url.searchParams.set("query", id);
+        url.searchParams.set("orientation", "portrait");
+        url.searchParams.set("page", String(page));
+        url.searchParams.set("per_page", perPage);
+        return url.toString();
+      }
+      // GET /users/{username}/photos. orientation=portrait is
+      // requested as on search; no key was available to verify it
+      // live, and the portrait quality gate plus registry backfill
+      // enforce the result either way.
+      const url = new URL(
+        `${UNSPLASH_API}/users/${encodeURIComponent(id)}/photos`,
+      );
+      url.searchParams.set("orientation", "portrait");
+      url.searchParams.set("page", String(page));
+      url.searchParams.set("per_page", perPage);
+      return url.toString();
+    },
+  },
   // Unchanged reserved behaviour — see note at top of file.
   async recordDownload({ downloadLocation, env } = {}) {
     if (!isConfigured(env) || !downloadLocation) {

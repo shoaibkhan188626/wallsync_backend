@@ -1,6 +1,11 @@
 import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
-import { createProvider, buildWallpaper } from "../createProvider.js";
+import {
+  createProvider,
+  buildWallpaper,
+  cleanIdentity,
+  photographerInfo,
+} from "../createProvider.js";
 
 const OPENVERSE_API = "https://api.openverse.org/v1/images/";
 
@@ -85,6 +90,26 @@ export function mapOpenverseItem(item, categoryHint = null, categoryFromQuery = 
       previewUrl,
       originalUrl,
       photographer: item.creator || "Openverse Contributor",
+      // Identity is the creator string: it is what the API's
+      // creator= filter matches (verified live 2026-12-15 —
+      // creator=<exact name> returns only that creator, a
+      // nonsense creator returns 0). The creator_url slug is NOT
+      // queryable (creator=<slug> and q=<slug> both returned 0),
+      // so it is carried as profileUrl, not as the id. No avatar
+      // in the payload. A creator_url with no creator is a
+      // profile we can link but not fetch works for.
+      photographerInfo: (() => {
+        const creator = cleanIdentity(item.creator);
+        const profileUrl = cleanIdentity(item.creator_url);
+        return creator
+          ? photographerInfo({
+              id: creator,
+              name: creator,
+              profileUrl,
+              support: "api",
+            })
+          : photographerInfo({ profileUrl });
+      })(),
       attributionUrl: item.foreign_landing_url || item.creator_url || "https://openverse.org/",
       downloadUrl: originalUrl,
     },
@@ -109,17 +134,32 @@ export const openverseAdapter = createProvider({
   name: "openverse",
   popularQuery: "landscape architecture art",
   buildSearchUrl({ query, page, pageSize }) {
-    const url = new URL(OPENVERSE_API);
-    url.searchParams.set("q", query || "wallpaper");
-    url.searchParams.set("page", String(page));
-    url.searchParams.set("page_size", String(Math.min(Math.max(pageSize, 1), 20)));
-    url.searchParams.set("license_type", "commercial,modification");
-    url.searchParams.set("license", "by,by-sa,cc0,pdm");
-    url.searchParams.set("categories", "photograph");
-    url.searchParams.set("aspect_ratio", "tall");
-    url.searchParams.set("size", "large");
-    return url.toString();
+    return openverseUrl({ query: query || "wallpaper", page, pageSize });
   },
   extractItems: (json) => json?.results || [],
   mapItem: mapOpenverseItem,
+  photographer: {
+    support: "api",
+    buildUrl({ id, page, pageSize }) {
+      // creator= filter WITHOUT q: with q present the API ignores
+      // creator (verified live 2026-12-15). Same licence/aspect/
+      // size filters as search; results are still post-filtered
+      // to the exact creator by the factory default match.
+      return openverseUrl({ creator: id, page, pageSize });
+    },
+  },
 });
+
+function openverseUrl({ query = null, creator = null, page, pageSize }) {
+  const url = new URL(OPENVERSE_API);
+  if (query) url.searchParams.set("q", query);
+  if (creator) url.searchParams.set("creator", creator);
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("page_size", String(Math.min(Math.max(pageSize, 1), 20)));
+  url.searchParams.set("license_type", "commercial,modification");
+  url.searchParams.set("license", "by,by-sa,cc0,pdm");
+  url.searchParams.set("categories", "photograph");
+  url.searchParams.set("aspect_ratio", "tall");
+  url.searchParams.set("size", "large");
+  return url.toString();
+}

@@ -1,6 +1,11 @@
 import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
-import { createProvider, buildWallpaper } from "../createProvider.js";
+import {
+  createProvider,
+  buildWallpaper,
+  cleanIdentity,
+  photographerInfo,
+} from "../createProvider.js";
 
 const SMITHSONIAN_API = "https://api.si.edu/openaccess/api/v1.0/search";
 
@@ -69,6 +74,17 @@ export function mapSmithsonianItem(
       previewUrl,
       originalUrl,
       photographer: artist || descriptive.data_source || "Smithsonian Institution",
+      // Search-fallback identity: the credited artist, else the
+      // data source (museum/department) the record came from.
+      // No profile/avatar in the payload; neither field present
+      // means no usable identity.
+      photographerInfo: (() => {
+        const identity =
+          cleanIdentity(artist) || cleanIdentity(descriptive.data_source);
+        return identity
+          ? photographerInfo({ id: identity, name: identity, support: "search" })
+          : photographerInfo();
+      })(),
       attributionUrl:
         descriptive.record_link || descriptive.guid || "https://www.si.edu/",
       downloadUrl: originalUrl,
@@ -108,4 +124,11 @@ export const smithsonianAdapter = createProvider({
   },
   extractItems: (json) => json?.response?.rows || [],
   mapItem: mapSmithsonianItem,
+  // No buildUrl: the factory searches by name through the
+  // adapter's own search (CC0 clauses included) and post-filters
+  // to exact artist/data-source matches. Fixture-verified only —
+  // no SMITHSONIAN_API_KEY was available to check live.
+  photographer: {
+    support: "search",
+  },
 });

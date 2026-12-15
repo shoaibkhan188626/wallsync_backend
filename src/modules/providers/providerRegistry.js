@@ -205,7 +205,7 @@ export const MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST = 5;
  */
 export async function fetchProviderBucket(
   adapter,
-  { mode, query, category, categoryFromQuery, page, askSize, target, env, signal, maxPages = MAX_PROVIDER_PAGES_PER_REQUEST },
+  { mode, query, category, categoryFromQuery, page, askSize, target, env, signal, maxPages = MAX_PROVIDER_PAGES_PER_REQUEST, photographerId = null },
 ) {
   const bucket = [];
   const seen = new Set();
@@ -219,22 +219,30 @@ export async function fetchProviderBucket(
     let items;
     try {
       items =
-        mode === "search"
-          ? await adapter.search({
-              query: query || category || "wallpaper",
-              category,
-              categoryFromQuery,
+        mode === "photographer"
+          ? await adapter.getPhotographerWallpapers({
+              id: photographerId,
               page: page + pageOffset,
               pageSize: askSize,
               env,
               signal,
             })
-          : await adapter.getPopular({
-              page: page + pageOffset,
-              pageSize: askSize,
-              env,
-              signal,
-            });
+          : mode === "search"
+            ? await adapter.search({
+                query: query || category || "wallpaper",
+                category,
+                categoryFromQuery,
+                page: page + pageOffset,
+                pageSize: askSize,
+                env,
+                signal,
+              })
+            : await adapter.getPopular({
+                page: page + pageOffset,
+                pageSize: askSize,
+                env,
+                signal,
+              });
     } catch (error) {
       if (bucket.length > 0) break;
       throw error;
@@ -630,4 +638,147 @@ export async function aggregateFromProviders({
     partial: partial || extractionPartial,
     colorStats,
   };
+}
+
+/**
+ * Photographer's works for one provider: the same bucket/backfill
+ * machinery as a single-provider feed page (target pageSize+1 so
+ * hasMore is answered from items in hand, tripled ask, deeper
+ * backfill), under the same aggregation deadline. On deadline the
+ * in-flight fetch is aborted; items already collected by backfill
+ * are still returned as an honest partial page, and a first-page
+ * timeout/failure is an empty partial page with a provider
+ * warning — the feed contract, not a 5xx.
+ *
+ * photographer metadata comes from the returned items' payload
+ * identity when available. With no items, the id is echoed as the
+ * name only for search support (where id IS the name); avatar and
+ * profile are never fabricated. Unsupported identity returns an
+ * empty page without touching the provider.
+ */
+export async function getPhotographerWallpapers({
+  provider,
+  id,
+  page = 1,
+  pageSize = 20,
+  env,
+  // Test seams; production callers never pass these.
+  adapterOverride = null,
+  deadlineMs = AGGREGATION_DEADLINE_MS,
+}) {
+  const adapter = adapterOverride || getProviderAdapter(provider);
+  const support =
+    adapter && typeof adapter.photographerSupport === "function"
+      ? adapter.photographerSupport(id)
+      : "unsupported";
+  const photographer = {
+    provider,
+    id,
+    name: support === "search" ? id : null,
+    profileUrl: null,
+    avatarUrl: null,
+    support,
+  };
+  if (!adapter || support === "unsupported") {
+    return { items: [], hasMore: false, errors: [], partial: false, photographer };
+  }
+
+  const target = pageSize + 1;
+  const askSize = Math.min(100, target * GATE_OVERFETCH_MULTIPLIER);
+  const abort = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    abort.abort();
+  }, deadlineMs);
+  timer.unref?.();
+
+  let bucket = null;
+  let failure = null;
+  let graceTimer = null;
+  let resolveGrace;
+  const grace = new Promise((resolve) => {
+    resolveGrace = resolve;
+  });
+  try {
+    // Real adapters settle promptly once aborted (their fetches
+    // carry the signal), returning backfill items already in
+    // hand. The grace race only guards an adapter that ignores
+    // the signal, so the route still answers near the deadline.
+    graceTimer = setTimeout(() => resolveGrace(null), deadlineMs + 1000);
+    graceTimer.unref?.();
+    bucket = await Promise.race([
+      fetchProviderBucket(adapter, {
+        mode: "photographer",
+        photographerId: id,
+        page,
+        askSize,
+        target,
+        env,
+        signal: abort.signal,
+        maxPages: MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST,
+      }),
+      grace,
+    ]);
+  } catch (error) {
+    failure = error;
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(graceTimer);
+  }
+
+  const errors = [];
+  let partial = false;
+  if (failure || bucket === null) {
+    partial = true;
+    logProviderError(
+      adapter.name,
+      failure ||
+        new Error(
+          `${adapter.name} API error: cut by aggregation deadline`,
+        ),
+    );
+    errors.push({
+      provider: adapter.name,
+      message: timedOut
+        ? "Provider request timed out"
+        : "Provider request failed",
+    });
+    bucket = [];
+  } else if (timedOut && bucket.length < target) {
+    // Deadline cut a backfill page; what is in hand is real but
+    // the page may be short.
+    partial = true;
+    errors.push({
+      provider: adapter.name,
+      message: "Provider request timed out",
+    });
+  }
+
+  const items = bucket.slice(0, pageSize);
+  const hasMore = bucket.length > pageSize;
+
+  // Identity metadata from the payload: for api support the
+  // provider filter guarantees these are the photographer's, so
+  // the first item speaks for them (its id may be the numeric
+  // form of a login id). For search support only an exact-match
+  // item does; otherwise the echoed name stands alone.
+  const identityItem =
+    support === "api"
+      ? items[0]
+      : items.find(
+          (item) =>
+            String(item.source?.photographerInfo?.id || "").toLowerCase() ===
+              String(id).toLowerCase() ||
+            String(item.source?.photographer || "").toLowerCase() ===
+              String(id).toLowerCase(),
+        );
+  const info = identityItem?.source?.photographerInfo;
+  if (info) {
+    photographer.name = info.name ?? photographer.name;
+    photographer.profileUrl = info.profileUrl ?? null;
+    photographer.avatarUrl = info.avatarUrl ?? null;
+  }
+
+  return { items, hasMore, errors, partial, photographer };
 }

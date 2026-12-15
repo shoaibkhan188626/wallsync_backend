@@ -1,11 +1,16 @@
 import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
-import { createProvider, buildWallpaper } from "../createProvider.js";
+import {
+  createProvider,
+  buildWallpaper,
+  cleanIdentity,
+  photographerInfo,
+} from "../createProvider.js";
 
 const ARTIC_API = "https://api.artic.edu/api/v1/artworks/search";
 const IIIF_BASE = "https://www.artic.edu/iiif/2";
 const FIELDS =
-  "id,title,image_id,artist_title,thumbnail,is_public_domain,subject_titles,classification_titles";
+  "id,title,image_id,artist_id,artist_title,thumbnail,is_public_domain,subject_titles,classification_titles";
 
 // Art Institute of Chicago: keyless, CC0 for public-domain works.
 // thumbnail.width/height are the full image dimensions, so the
@@ -46,6 +51,21 @@ export function mapArticItem(item, categoryHint = null, categoryFromQuery = fals
       previewUrl,
       originalUrl,
       photographer: item.artist_title || "Art Institute of Chicago",
+      // artist_id is the stable identity (term filter on it
+      // verified live 2026-12-15); a title-only payload falls back
+      // to artist search. The payload supplies no artist profile
+      // URL or avatar, so both stay null rather than guessed.
+      photographerInfo: (() => {
+        const artistId = cleanIdentity(item.artist_id);
+        const name = cleanIdentity(item.artist_title);
+        if (artistId) {
+          return photographerInfo({ id: artistId, name, support: "api" });
+        }
+        if (name) {
+          return photographerInfo({ id: name, name, support: "search" });
+        }
+        return photographerInfo();
+      })(),
       attributionUrl: `https://www.artic.edu/artworks/${item.id}`,
       downloadUrl: originalUrl,
     },
@@ -73,24 +93,46 @@ export const articAdapter = createProvider({
       "WallSync-API/1.0 (+https://github.com/shoaibkhan188626/wallsync_backend)",
   }),
   buildSearchUrl({ query, page, pageSize }) {
-    const url = new URL(ARTIC_API);
+    return articSearchUrl({ query, page, pageSize });
+  },
+  extractItems: (json) => json?.data || [],
+  mapItem: mapArticItem,
+  photographer: {
+    // Numeric id = artist_id term filter; anything else is an
+    // artist name from a title-only payload, fetched by search
+    // and post-filtered to exact artist_title matches.
+    support: (id) => (/^\d+$/.test(id) ? "api" : "search"),
+    buildUrl({ id, page, pageSize }) {
+      return /^\d+$/.test(id)
+        ? articSearchUrl({ artistId: id, page, pageSize })
+        : articSearchUrl({ query: id, page, pageSize });
+    },
+  },
+});
+
+function articSearchUrl({ query = null, artistId = null, page, pageSize }) {
+  const url = new URL(ARTIC_API);
+  url.searchParams.set("query[bool][must][0][term][is_public_domain]", "true");
+  if (artistId) {
+    url.searchParams.set(
+      "query[bool][must][1][term][artist_id]",
+      String(artistId),
+    );
+  } else {
     // Strip Elasticsearch query_string operators from user text.
     const terms =
       String(query || "")
         .replace(/[^a-zA-Z0-9 ]+/g, " ")
         .replace(/\s+/g, " ")
         .trim() || "portrait";
-    url.searchParams.set("query[bool][must][0][term][is_public_domain]", "true");
     url.searchParams.set("query[bool][must][1][query_string][query]", terms);
-    url.searchParams.set("fields", FIELDS);
-    url.searchParams.set("page", String(page));
-    // Overfetch: the portrait gate rejects most of the collection.
-    url.searchParams.set(
-      "limit",
-      String(Math.min(Math.max(pageSize * 5, 1), 100)),
-    );
-    return url.toString();
-  },
-  extractItems: (json) => json?.data || [],
-  mapItem: mapArticItem,
-});
+  }
+  url.searchParams.set("fields", FIELDS);
+  url.searchParams.set("page", String(page));
+  // Overfetch: the portrait gate rejects most of the collection.
+  url.searchParams.set(
+    "limit",
+    String(Math.min(Math.max(pageSize * 5, 1), 100)),
+  );
+  return url.toString();
+}

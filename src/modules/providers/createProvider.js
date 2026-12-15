@@ -126,11 +126,82 @@ export function buildWallpaper({ id, source, license, metadata }) {
   return candidate;
 }
 
+/** Trim an identity-ish payload value; empty/missing becomes null. */
+export function cleanIdentity(value) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+/**
+ * Normalised photographer identity carried on every wallpaper as
+ * source.photographerInfo (additive; source.photographer is
+ * unchanged). id is the stable provider identity the
+ * /v1/photographers endpoint accepts back; support says how that
+ * endpoint fetches the works: "api" (provider identity filter),
+ * "search" (search-by-name fallback, post-filtered to exact
+ * identity matches), or "unsupported" (no usable identity — id is
+ * null and the app must not offer a works page). name/profileUrl/
+ * avatarUrl come from the provider payload only; avatarUrl is
+ * never fabricated, and a missing id forces "unsupported" whatever
+ * the adapter claimed.
+ */
+export function photographerInfo({
+  id = null,
+  name = null,
+  profileUrl = null,
+  avatarUrl = null,
+  support = "unsupported",
+} = {}) {
+  const cleanId = cleanIdentity(id);
+  return {
+    id: cleanId,
+    name: cleanIdentity(name),
+    profileUrl: cleanIdentity(profileUrl),
+    avatarUrl: cleanIdentity(avatarUrl),
+    support: cleanId ? support : "unsupported",
+  };
+}
+
+function normalizeIdentity(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+/**
+ * Default works-endpoint match: a search-fallback result counts as
+ * this photographer's work only when its mapped identity (or the
+ * displayed photographer string) is exactly the requested id,
+ * case-insensitively. Search results merely *about* the person are
+ * dropped rather than shown under their name.
+ */
+export function matchesPhotographerId(wallpaper, id) {
+  const wanted = normalizeIdentity(id);
+  if (!wanted) return false;
+  return (
+    normalizeIdentity(wallpaper?.source?.photographerInfo?.id) === wanted ||
+    normalizeIdentity(wallpaper?.source?.photographer) === wanted
+  );
+}
+
 /**
  * Adapter factory. Each provider declares only what differs: how to
  * build its search/popular URLs, where items live in the payload, how
  * one item maps to a candidate, and any genuine override
  * (recordDownload, auth headers, isConfigured).
+ *
+ * Photographer works: an adapter may declare
+ *   photographer: {
+ *     support: "api" | "search" | ((id) => "api"|"search"|"unsupported"),
+ *     buildUrl({id, page, pageSize, env}) -> url,        // optional
+ *     fallbackBuildUrl({id, page, pageSize, env}) -> url, // optional,
+ *       fetched only when buildUrl's page yields no matched items
+ *     match(wallpaper, rawItem, id) -> boolean,           // optional,
+ *       defaults to matchesPhotographerId
+ *   }
+ * Without buildUrl the works fetch is the adapter's own search by
+ * name, post-filtered by match. Either way items go through the
+ * same mapItem, so the quality gate and licence fail-closed rules
+ * apply unchanged — there is no parallel pipeline.
  */
 export function createProvider({
   name,
@@ -142,6 +213,7 @@ export function createProvider({
   extractItems,
   mapItem,
   recordDownload = null,
+  photographer = null,
 }) {
   async function run(buildUrl, { query, category, categoryFromQuery, page, pageSize, env, signal }) {
     if (isConfigured && !isConfigured(env)) {
@@ -179,6 +251,91 @@ export function createProvider({
         env,
         signal,
       });
+    },
+
+    /**
+     * How the works endpoint can fetch this id: "api", "search" or
+     * "unsupported". An empty id, or the literal "null"/"undefined"
+     * a client sends when it stringifies a missing identity, is
+     * unsupported for every provider.
+     */
+    photographerSupport(id) {
+      const cleanId = cleanIdentity(id);
+      if (
+        !photographer ||
+        !cleanId ||
+        cleanId.toLowerCase() === "null" ||
+        cleanId.toLowerCase() === "undefined"
+      ) {
+        return "unsupported";
+      }
+      const support =
+        typeof photographer.support === "function"
+          ? photographer.support(cleanId)
+          : photographer.support;
+      return support === "api" || support === "search"
+        ? support
+        : "unsupported";
+    },
+
+    /**
+     * One page of this photographer's works, mapped and gated
+     * exactly like search/popular. Returns [] when unsupported or
+     * the provider is not configured (key-gated adapters no-op the
+     * same way in aggregation).
+     */
+    async getPhotographerWallpapers({
+      id,
+      page = 1,
+      pageSize = 20,
+      env,
+      signal = null,
+    } = {}) {
+      const cleanId = cleanIdentity(id);
+      if (this.photographerSupport(cleanId) === "unsupported") {
+        return [];
+      }
+      if (isConfigured && !isConfigured(env)) {
+        return [];
+      }
+      const match =
+        photographer.match ||
+        ((wallpaper, _raw, wanted) => matchesPhotographerId(wallpaper, wanted));
+
+      if (!photographer.buildUrl) {
+        // Search-by-name fallback through the adapter's own search
+        // (same URL, mapping, gate and licence rules), then keep
+        // only exact identity matches.
+        const items = await this.search({
+          query: cleanId,
+          page,
+          pageSize,
+          env,
+          signal,
+        });
+        return items.filter((item) => match(item, null, cleanId));
+      }
+
+      const fetchPage = async (buildUrl) => {
+        const url = buildUrl({ id: cleanId, page, pageSize, env });
+        const json = await fetchJson(name, url, {
+          headers: headers ? headers(env) : {},
+          signal,
+        });
+        return (extractItems(json) || [])
+          .map((raw) => ({ raw, wallpaper: mapItem(raw, null, false) }))
+          .filter(
+            ({ raw, wallpaper }) =>
+              wallpaper && match(wallpaper, raw, cleanId),
+          )
+          .map(({ wallpaper }) => wallpaper);
+      };
+
+      const items = await fetchPage(photographer.buildUrl);
+      if (items.length === 0 && photographer.fallbackBuildUrl) {
+        return fetchPage(photographer.fallbackBuildUrl);
+      }
+      return items;
     },
 
     // Honest default: providers without a tracking endpoint do not
