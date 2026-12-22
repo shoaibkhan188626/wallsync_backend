@@ -7,12 +7,14 @@ import {
 } from "./shared/constants.js";
 import { TONES, COLOR_FILTERS } from "./modules/color/colorMath.js";
 import {
+  MAX_CURSOR_LENGTH,
   MAX_PAGE,
   MAX_QUERY_LENGTH,
   MAX_SEED_LENGTH,
 } from "./shared/validation.js";
 import { jsonSuccess, jsonError } from "./shared/response.js";
 import {
+  parseCursor,
   parsePagination,
   parseFilters,
   parseSearchQuery,
@@ -123,8 +125,8 @@ function providerMeta({ providersAttempted, providersFailed, allProvidersFailed 
   };
 }
 
-function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}) {
-  const jobs = [
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}, storeCache = true) {
+  const jobs = storeCache ? [
     setCachedJson(
       c.env,
       cacheKey,
@@ -148,7 +150,7 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
       // full feed TTL while providers recover / colours warm.
       items.length > 0 && !partial ? ttlSeconds : CACHE_TTL_SECONDS.EMPTY,
     ),
-  ];
+  ] : [];
   if (items.length > 0) {
     jobs.push(upsertWallpapers(c.env, items));
   }
@@ -159,10 +161,12 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
   );
 }
 
-function feedResponse(c, { items, hasMore, cached, page, pageSize, errors, partial, ...contract }) {
+function feedResponse(c, { items, hasMore, cached, page, pageSize, errors, partial, nextCursor = null, stopReason = null, ...contract }) {
   return jsonSuccess(c, items, {
     cached,
     page,
+    nextCursor,
+    stopReason,
     pageSize,
     count: items.length,
     hasMore: Boolean(hasMore),
@@ -195,7 +199,11 @@ function parseFeedParams(c, { seed = false, query = false } = {}) {
   if (toneColor.error) {
     return { error: { code: "INVALID_FILTER", message: toneColor.error } };
   }
-  const parsed = { ...pagination, ...filters, ...toneColor };
+  const parsedCursor = parseCursor(get);
+  if (parsedCursor.error) {
+    return { error: { code: "INVALID_CURSOR", message: parsedCursor.error } };
+  }
+  const parsed = { ...pagination, ...filters, ...toneColor, ...parsedCursor };
   if (seed) {
     const parsedSeed = parseSeed(get);
     if (parsedSeed.error) {
@@ -227,15 +235,15 @@ function toneColorKey({ tone, color }) {
  * (e.g. photographer identity) and provider contract, and
  * report cached: true.
  */
-async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond }) {
-  const cached = await getCachedJson(c.env, cacheKey);
+async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, bypassCache = false }) {
+  const cached = bypassCache ? null : await getCachedJson(c.env, cacheKey);
   if (cached && (cached.items || cached.photographer)) {
     return respond({
       ...cached,
       errors: cached.providerWarnings || [],
       partial: Boolean(cached.partial),
       cached: true,
-      page,
+      page: cached.page ?? page,
       pageSize,
     });
   }
@@ -245,35 +253,66 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond })
     errors = [],
     partial,
     extra = {},
+    nextCursor = null,
+    stopReason = null,
+    page: resultPage,
     ...contract
   } = await loader();
   const isPartial = Boolean(partial) || errors.length > 0;
-  cacheAndStore(c, cacheKey, items, hasMore, ttl, isPartial, extra, errors, contract);
+  const continuation = {
+    nextCursor,
+    stopReason,
+    page: resultPage ?? page,
+  };
+  // A short page that stopped for depth/deadline/budget is not
+  // exhaustive: cache it only briefly even when it is not
+  // flagged partial (depth-limit), so it does not stick.
+  const cachePartial =
+    isPartial || (stopReason !== "exhausted" && items.length < pageSize);
+  cacheAndStore(
+    c, cacheKey, items, hasMore, ttl, cachePartial,
+    { ...extra, ...continuation }, errors, contract, !bypassCache,
+  );
   return respond({
     items,
     hasMore,
     errors,
     partial: isPartial,
     cached: false,
-    page,
     pageSize,
     ...providerMeta(contract),
     ...extra,
+    ...continuation,
   });
 }
 
-app.get("/v1/discover", async (c) => {
+// Aggregation validates the cursor checksum/fingerprint; a
+// malformed or foreign cursor is a 400, never a silent restart
+// from page 1 (which would repeat items the client already has).
+async function continuationRoute(c, handler) {
+  try {
+    return await handler();
+  } catch (error) {
+    if (error?.code === "INVALID_CURSOR") {
+      return jsonError(c, "INVALID_CURSOR", error.message, 400);
+    }
+    throw error;
+  }
+}
+
+app.get("/v1/discover", async (c) => continuationRoute(c, async () => {
   const params = parseFeedParams(c, { seed: true });
   if (params.error) {
     return jsonError(c, params.error.code, params.error.message, 400);
   }
-  const { page, pageSize, provider, category, seed, tone, color } = params;
+  const { page, pageSize, provider, category, seed, tone, color, cursor } = params;
   const cacheKey =
-    `v3:discover:${provider}:${category}:p${page}:s${pageSize}` +
+    `v4:discover:${provider}:${category}:p${page}:s${pageSize}` +
     (seed ? `:seed:${seed}` : "") +
     toneColorKey(params);
   return cachedFeed(c, {
     cacheKey,
+    bypassCache: Boolean(cursor),
     ttl: CACHE_TTL_SECONDS.FEED,
     page,
     pageSize,
@@ -290,17 +329,18 @@ app.get("/v1/discover", async (c) => {
         seed,
         tone,
         color,
+        cursor,
       }),
     respond: (result) => feedResponse(c, result),
   });
-});
+}));
 
-app.get("/v1/search", async (c) => {
+app.get("/v1/search", async (c) => continuationRoute(c, async () => {
   const params = parseFeedParams(c, { query: true });
   if (params.error) {
     return jsonError(c, params.error.code, params.error.message, 400);
   }
-  const { page, pageSize, provider, category, tone, color, q: query } = params;
+  const { page, pageSize, provider, category, tone, color, cursor, q: query } = params;
   if (!query && category === "all") {
     return jsonError(
       c,
@@ -310,10 +350,11 @@ app.get("/v1/search", async (c) => {
     );
   }
   const cacheKey =
-    `v3:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
+    `v4:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
     toneColorKey(params);
   return cachedFeed(c, {
     cacheKey,
+    bypassCache: Boolean(cursor),
     ttl: CACHE_TTL_SECONDS.SEARCH,
     page,
     pageSize,
@@ -329,10 +370,11 @@ app.get("/v1/search", async (c) => {
         pageSize,
         tone,
         color,
+        cursor,
       }),
     respond: (result) => feedResponse(c, result),
   });
-});
+}));
 
 /**
  * Photographer's works: GET /v1/photographers/:provider/:id/wallpapers
@@ -346,7 +388,7 @@ app.get("/v1/search", async (c) => {
  * is a 200 empty page with support "unsupported". Rate limiting
  * is the shared /v1/* middleware above.
  */
-app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
+app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationRoute(c, async () => {
   const provider = String(c.req.param("provider") || "").toLowerCase();
   if (!SUPPORTED_PROVIDERS.includes(provider)) {
     return jsonError(
@@ -361,16 +403,23 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
     return jsonError(c, "INVALID_PAGINATION", pagination.error, 400);
   }
   const { page, pageSize } = pagination;
+  const parsedCursor = parseCursor((k) => c.req.query(k));
+  if (parsedCursor.error) {
+    return jsonError(c, "INVALID_CURSOR", parsedCursor.error, 400);
+  }
+  const { cursor } = parsedCursor;
   const id = String(c.req.param("id") || "").trim();
 
-  const respond = ({ items, hasMore, photographer, errors, partial, cached, ...contract }) =>
+  const respond = ({ items, hasMore, photographer, errors, partial, cached, nextCursor = null, stopReason = null, page: resultPage, ...contract }) =>
     jsonSuccess(
       c,
       {
         items,
-        page,
+        page: resultPage ?? page,
         pageSize,
         hasMore: Boolean(hasMore),
+        nextCursor,
+        stopReason,
         photographer,
         ...providerMeta(contract),
         ...(partial ? { partial: true } : {}),
@@ -378,10 +427,12 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
       },
       {
         cached,
-        page,
+        page: resultPage ?? page,
         pageSize,
         count: items.length,
         hasMore: Boolean(hasMore),
+        nextCursor,
+        stopReason,
         photographer,
         ...providerMeta(contract),
         ...(partial ? { partial: true } : {}),
@@ -390,10 +441,11 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
     );
 
   const cacheKey =
-    `v3:photographer:${provider}:${encodeURIComponent(id)}` +
+    `v4:photographer:${provider}:${encodeURIComponent(id)}` +
     `:p${page}:s${pageSize}`;
   return cachedFeed(c, {
     cacheKey,
+    bypassCache: Boolean(cursor),
     ttl: CACHE_TTL_SECONDS.FEED,
     page,
     pageSize,
@@ -409,7 +461,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
     },
     respond,
   });
-});
+}));
 
 /**
  * Client contract discovery: categories, providers, tones,
@@ -432,6 +484,7 @@ app.get("/v1/config", (c) =>
       defaultPageSize: 20,
       maxQueryLength: MAX_QUERY_LENGTH,
       maxSeedLength: MAX_SEED_LENGTH,
+      maxCursorLength: MAX_CURSOR_LENGTH,
     },
   }),
 );

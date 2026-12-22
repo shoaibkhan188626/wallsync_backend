@@ -14,8 +14,17 @@ export {
   MAX_PER_PROVIDER_FILTERED,
   MAX_COLOR_EXTRACTIONS,
   COLOR_EXTRACTION_CONCURRENCY,
+  classifyCandidates,
   filterPoolByToneColor,
 } from "./colorFilter.js";
+export {
+  CURSOR_VERSION,
+  MAX_CURSOR_LENGTH,
+  InvalidCursorError,
+  cursorFingerprint,
+  decodeCursor,
+  encodeCursor,
+} from "./cursor.js";
 export {
   AGGREGATION_DEADLINE_MS,
   EXTRACTION_RESERVE_MS,
@@ -25,6 +34,8 @@ export {
   MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST,
   MAX_DEEPEN_ROUNDS,
   MAX_TOTAL_PROVIDER_PAGES,
+  MAX_PROVIDER_PAGES_PER_SEGMENT,
+  STOP_REASONS,
   fetchProviderBucket,
   fetchProviderBucketDetailed,
   paginateBuckets,

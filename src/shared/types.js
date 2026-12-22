@@ -55,6 +55,15 @@
  *   outright (no bucket contributed; backfill warnings excluded).
  * @property {boolean} allProvidersFailed Every attempted
  *   provider failed — distinct from an honest empty result.
+ * @property {number} page Segment served (cursor segment when a
+ *   continuation cursor was supplied).
+ * @property {string|null} nextCursor Opaque continuation cursor
+ *   for the next page; null when exhausted. Pass it back as
+ *   ?cursor= to resume exactly (deferred items preserved).
+ * @property {"exhausted"|"depth-limit"|"deadline"|"budget"} stopReason
+ *   Why probing stopped: exhausted (hasMore false), or a
+ *   per-request bound (depth-limit / deadline / colour budget)
+ *   with hasMore true and a cursor to resume.
  */
 
 export {};

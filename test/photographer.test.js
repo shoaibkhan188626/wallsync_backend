@@ -800,7 +800,7 @@ test("endpoint: provider failure is empty partial page with warning", async () =
 test("endpoint: cached page served from KV with photographer intact", async () => {
   const store = new Map();
   store.set(
-    "v3:photographer:artic:40610:p1:s20",
+    "v4:photographer:artic:40610:p1:s20",
     JSON.stringify({
       items: [{ id: "artic_1" }],
       hasMore: true,

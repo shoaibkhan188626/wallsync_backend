@@ -10,9 +10,9 @@ licence-checked feed for the WallSync app.
 | Route | Notes |
 |---|---|
 | `GET /health` | `{ status: "ok" }` |
-| `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=` | Popular feed, or category feed |
-| `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=` | Search; `q` or category required |
-| `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=` | One photographer's works (see below) |
+| `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=&cursor=` | Popular feed, or category feed |
+| `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=&cursor=` | Search; `q` or category required |
+| `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=&cursor=` | One photographer's works (see below) |
 | `GET /v1/config` | Client contract: providers, categories, tones, colours, limits |
 | `GET /v1/wallpapers/:provider/:id` | One catalogued wallpaper by external id (404 if never seen) |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
@@ -21,20 +21,42 @@ GET responses carry `Cache-Control: public, max-age=60,
 stale-while-revalidate=300` and a content `ETag` (304 on
 `If-None-Match`).
 
-Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } }`.
-`hasMore` is true only when more items were in hand than the page
-returned; there is no invented `total`. Feed meta always carries
+Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, nextCursor, stopReason, cached } }`;
+there is no invented `total`. Feed meta always carries
 the provider contract — `providersAttempted` and `providersFailed`
 (provider id arrays; a backfill failure after items were collected
 is a `providerWarnings` partial, not a failed provider) and
 `allProvidersFailed` — so clients can tell an honest empty result
-from a total provider outage. Consecutive pages are cursor-
-paginated over buckets fetched from the first provider page, so
-load-more neither repeats nor skips items while provider order is
-stable — including tone/colour-filtered and relevance-filtered
-pages, which cursor-paginate over the matched items and probe
-deeper provider pages to fill the window (or before returning an
-empty search) instead of discarding surplus matches. Search
+from a total provider outage.
+
+Pagination is continuation-based: every feed response carries
+`meta.nextCursor`, an opaque cursor encoding per-provider
+consumed offsets and the deferred queue (museum-cap excess,
+tone matches past the page, colour-unexamined candidates).
+Pass it back as `?cursor=` (same query/filters/pageSize) and the
+next page resumes exactly where the previous stopped — deferred
+items lead it, nothing repeats or is skipped while provider
+order is stable. `page` without a cursor still works (segments
+are simulated in-request over the same state), but cursor
+following is the exact path and bypasses the page cache. A
+malformed cursor, or one minted for a different
+query/filter/pageSize, is a 400 `INVALID_CURSOR`, never a
+silent restart. `meta.stopReason` says why probing stopped:
+`exhausted` (every provider proved empty and queues drained;
+`hasMore: false`, `nextCursor: null`), `depth-limit` (page
+filled or per-request probing bound reached), `deadline`
+(aggregation deadline cut probing/classification; `partial`),
+or `budget` (remote colour-extraction budget spent with
+candidates still unexamined; `partial`). Those three keep
+`hasMore: true` with a cursor that resumes probing whenever
+continuation can make progress (deferred/pending items, items
+returned, or probing advanced), so a short or empty page is
+never mistaken for exhaustion; an empty page where every
+provider failed outright has `hasMore: false` and the provider
+contract above explains why. Relevance- and
+tone-filtered pages probe deeper provider pages to fill the
+page (or before returning an empty search) instead of
+discarding surplus matches. Search
 relevance is judged by the backend, including multilingual query
 tokens and app-category matching; the museum-provider cap in the
 popular All feed is a share of the assembled page and, on filtered
@@ -67,8 +89,9 @@ Unsplash/Artic), or `unsupported` when there is no usable identity
 (`id: null`). `avatarUrl`/`profileUrl` come from the provider
 payload only and are `null` when it supplies none. The works route
 takes that `id` back (URL-encoded) and returns
-`data: { items, page, pageSize, hasMore, photographer }` (pagination
-and photographer mirrored in `meta`), through the same quality gate,
+`data: { items, page, pageSize, hasMore, nextCursor, stopReason, photographer }`
+(pagination and photographer mirrored in `meta`), through the same
+continuation cursor, quality gate,
 licence fail-closed rules, backfill and ~6s deadline as the feeds.
 Unknown provider is a 400; an unsupported identity is a 200 empty
 page with `support: "unsupported"`.
@@ -76,14 +99,21 @@ page with `support: "unsupported"`.
 Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian`,
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
 `tone` ∈ `all|dark|amoled`, `color` ∈ `black|white|red|orange|yellow|green|blue|purple|pink`,
-`page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars. Invalid input is a 400.
+`page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars, `cursor` opaque
+≤ 32768 chars from a previous `meta.nextCursor`. Invalid input is a 400.
 
 Tone/colour filters: absent `tone` (or `tone=all`) and absent `color`
 mean unfiltered. When either filter is active the backend overfetches
 a 4x provider pool, lazily extracts each candidate's real colour, and
 returns only matches (tone AND color); unknown colours are excluded
 and a rare colour probes deeper provider pages to fill the page
-before honestly returning a short one.
+before honestly returning a short one. Only remote thumbnail
+extractions count against the per-request extraction budget (24);
+provider-supplied and isolate/KV-cached colours classify for free.
+When the budget is spent the page returns partial with
+`stopReason: "budget"` and the unexamined candidates ride the
+continuation cursor, so the next request resumes classifying them
+instead of re-spending budget on the cached prefix.
 `metadata.dominantColor` is either provider-supplied (Unsplash
 `color`) or extracted server-side as the mean colour of a small
 provider thumbnail (JPEG via jpeg-js, PNG via DecompressionStream;

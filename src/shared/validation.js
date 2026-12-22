@@ -86,3 +86,27 @@ export function parseToneColor(query) {
   }
   return { tone, color };
 }
+
+export const MAX_CURSOR_LENGTH = 32768;
+const CURSOR_PATTERN = /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/;
+
+/**
+ * Optional continuation cursor from a previous feed response's
+ * meta.nextCursor. Absent -> null (page-param pagination).
+ * Present must match the opaque cursor shape; full validation
+ * (checksum, request fingerprint) happens in aggregation, and
+ * any failure is a 400 INVALID_CURSOR, never a silent restart.
+ */
+export function parseCursor(query) {
+  const raw = query("cursor");
+  if (raw === undefined) return { cursor: null };
+  if (
+    typeof raw !== "string" ||
+    raw.length === 0 ||
+    raw.length > MAX_CURSOR_LENGTH ||
+    !CURSOR_PATTERN.test(raw)
+  ) {
+    return { error: "cursor is not a valid continuation cursor" };
+  }
+  return { cursor: raw };
+}
