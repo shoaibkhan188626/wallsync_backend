@@ -17,8 +17,8 @@ licence-checked feed for the WallSync app.
 | `GET /v1/wallpapers/:provider/:id` | One catalogued wallpaper by external id (404 if never seen) |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
 
-GET responses carry `Cache-Control: public, max-age=60,
-stale-while-revalidate=300` and a content `ETag` (304 on
+GET responses carry `Cache-Control: public, max-age=300,
+stale-while-revalidate=900` and a content `ETag` (304 on
 `If-None-Match`); partial and all-providers-failed pages get
 only `max-age=15`, matching their short KV cache TTL, so a
 degraded page is never served as complete for long.
@@ -115,14 +115,40 @@ returned as a partial page, not dropped. Errors: `{ ok: false, error: { code, me
 
 `provider` selects a single provider (`all` = every configured
 provider) and composes with `category`/`seed`/`tone`/`color`; it is
-part of the cache key. Aggregation has a ~6s overall deadline:
+part of the cache key. Aggregation has a ~4.5s overall deadline:
 providers that have not answered by the cutoff are dropped (fetch
 aborted) and colour extraction classifies what fits in the
 remaining budget, so a slow provider yields an honest partial page
 — `meta.partial: true`, `meta.providerWarnings` naming dropped
 providers, cached only briefly — instead of blowing the app's
-request timeout. Provider fetches retry once on 429/5xx only,
-never on timeout. NASA items serve the payload's canonical
+request timeout. Once a full page is already in hand, slow
+stragglers are cut early (~2.5s unfiltered, ~1.5s filtered) and
+resume via the cursor on the next page. Complete cached pages
+stale-while-revalidate (feed fresh 900s + stale 3600s, search
+600s + 1800s; `meta.stale: true` while one coalesced background
+refresh runs; degraded pages never stale-serve; a failed or
+degraded background refresh backs that key off for 20s while the
+stale page keeps serving; legacy timestamp-less cache entries
+expire and are replaced instead of serving fresh indefinitely;
+a degraded background store never downgrades a newer or complete
+page in the isolate cache or KV), and concurrent
+identical cache misses share one aggregation. Known limitation
+(WS55, documented not fixed): a feed/photographer page can
+stale-serve up to 4500s after it was stored (900s fresh + 3600s
+stale), but token-cursor state in KV lives only
+`CURSOR_STATE_TTL_SECONDS` (3600s). A stale page served late in
+that window can therefore hand out a `meta.nextCursor` whose
+state has already expired; following it returns the documented
+400 `CURSOR_EXPIRED` and the client restarts from page 1 (it
+never silently restarts or duplicates). Search pages are
+unaffected (600s + 1800s < 3600s), as are inline cursors, which
+carry their state with them. Provider fetches
+retry once on 5xx and on a short-Retry-After 429 only, never on
+timeout; a longer 429 starts an isolate-local provider cooldown
+(fail fast as a partial page) instead of retrying into the limit —
+a concurrent in-flight success does not cancel an active
+cooldown, and a shorter concurrent cooldown never overwrites a
+longer one. NASA items serve the payload's canonical
 (~orig) rendition as `originalUrl`/`downloadUrl` and ~medium as
 `previewUrl`.
 
@@ -141,7 +167,7 @@ takes that `id` back (URL-encoded) and returns
 `data: { items, page, pageSize, hasMore, nextCursor, stopReason, photographer }`
 (pagination and photographer mirrored in `meta`), through the same
 continuation cursor, quality gate,
-licence fail-closed rules, backfill and ~6s deadline as the feeds.
+licence fail-closed rules, backfill and ~4.5s deadline as the feeds.
 Unknown provider is a 400; an unsupported identity is a 200 empty
 page with `support: "unsupported"`.
 
@@ -343,8 +369,8 @@ repo's `.gitignore` blocks `*.keystore` / `*.jks` as a backstop).
 ## Architecture notes
 
 - `src/modules/providers/createProvider.js` — adapter factory:
-  shared `fetchJson` (timeout, one retry on 429/5xx, capped
-  Retry-After) and `buildWallpaper` (candidate shape + quality gate).
+  shared `fetchJson` (timeout, one retry on 5xx/short 429,
+  429 cooldown fail-fast) and `buildWallpaper` (candidate shape + quality gate).
   Each adapter declares only URL building, item extraction, mapping,
   and genuine overrides.
 - Live proxy vs scheduled ingestion: currently live aggregation with

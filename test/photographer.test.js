@@ -817,6 +817,10 @@ test("endpoint: cached page served from KV with photographer intact", async () =
         avatarUrl: null,
         support: "api",
       },
+      // Current-format entry (WS48 legacy expiry).
+      cacheStoredAt: Date.now(),
+      cacheFreshUntil: Date.now() + 900_000,
+      cacheStaleUntil: Date.now() + 4_500_000,
     }),
   );
   const env = {

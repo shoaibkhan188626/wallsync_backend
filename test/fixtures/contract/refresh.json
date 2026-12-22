@@ -903,6 +903,6 @@
   ],
   "cache": {
     "key": "v6:discover:artic:all:p1:s6",
-    "ttlSeconds": 900
+    "ttlSeconds": 4500
   }
 }

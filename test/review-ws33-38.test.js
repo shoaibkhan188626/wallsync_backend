@@ -483,6 +483,11 @@ test("cache: legacy all-failed entry stored as partial is served non-partial", a
       stopReason: "depth-limit",
       page: 1,
       pageSize: 20,
+      // Timestamped so WS48 legacy expiry does not apply;
+      // this test is about the pre-WS36 partial flag shape.
+      cacheStoredAt: Date.now(),
+      cacheFreshUntil: Date.now() + 900_000,
+      cacheStaleUntil: Date.now() + 4_500_000,
     }),
   );
   await withFetch(

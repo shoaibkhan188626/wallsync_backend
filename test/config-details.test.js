@@ -15,7 +15,7 @@ test("GET /v1/config exposes the client contract", async () => {
   assert.ok(body.data.tones.includes("amoled"));
   assert.ok(body.data.colors.includes("blue"));
   assert.equal(body.data.limits.maxPageSize, 40);
-  assert.match(res.headers.get("cache-control") || "", /max-age=60/);
+  assert.match(res.headers.get("cache-control") || "", /max-age=300/);
   assert.ok(res.headers.get("etag"));
 });
 

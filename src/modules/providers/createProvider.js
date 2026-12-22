@@ -4,21 +4,50 @@ import { USER_AGENT } from "../../shared/constants.js";
 import { normalizeHexColor } from "../color/colorMath.js";
 
 const DEFAULT_TIMEOUT_MS = 8000;
-const MAX_RETRY_AFTER_MS = 2000;
+// A 429 whose Retry-After fits inside this window is retried once
+// in-request; a longer one is honoured by NOT retrying — sleeping
+// capped at 2s then asking again (the old behaviour) both added
+// seconds to the page and hammered a provider that had just said
+// stop, earning more 429s. Instead the provider enters an
+// isolate-local cooldown and later requests fail fast (partial
+// page from whoever answered) until it expires.
+const MAX_INLINE_RETRY_AFTER_MS = 1000;
+const DEFAULT_COOLDOWN_MS = 15000;
+const MAX_COOLDOWN_MS = 60000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function retryDelayMs(response, attempt) {
-  const retryAfter = Number(response?.headers?.get?.("retry-after"));
-  if (Number.isFinite(retryAfter) && retryAfter > 0) {
-    return Math.min(retryAfter * 1000, MAX_RETRY_AFTER_MS);
+// provider -> cooldown expiry (epoch ms). Isolate-local on
+// purpose: no KV round-trip on the hot path, and a fresh isolate
+// simply relearns the limit from the next 429.
+const providerCooldowns = new Map();
+
+export function clearProviderCooldowns() {
+  providerCooldowns.clear();
+}
+
+export function providerCooldownRemainingMs(provider, now = Date.now()) {
+  const until = providerCooldowns.get(provider) || 0;
+  if (until <= now) {
+    providerCooldowns.delete(provider);
+    return 0;
   }
-  return 300 * (attempt + 1);
+  return until - now;
+}
+
+function parseRetryAfterMs(response, now = Date.now()) {
+  const raw = response?.headers?.get?.("retry-after");
+  if (raw === null || raw === undefined || raw === "") return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(raw);
+  return Number.isFinite(at) ? Math.max(0, at - now) : null;
 }
 
 /**
- * Shared provider fetch: timeout, one retry on 429/5xx only
- * (honouring a capped Retry-After), provider-named errors.
+ * Shared provider fetch: timeout, one retry on 5xx and on a
+ * short-Retry-After 429 only; a longer 429 starts a provider
+ * cooldown (fail fast, no retry into the limit).
  *
  * A timeout/abort/network failure is NEVER retried: live testing
  * (2026-12-15) showed providers hitting the 8s timeout being
@@ -48,6 +77,11 @@ export async function fetchJson(
     sleepImpl = sleep,
   } = {},
 ) {
+  if (providerCooldownRemainingMs(provider) > 0) {
+    const error = new Error(`${provider} API error: HTTP 429`);
+    error.code = "PROVIDER_COOLDOWN";
+    throw error;
+  }
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let response;
@@ -69,13 +103,48 @@ export async function fetchJson(
     }
 
     if (response.ok) {
+      // WS49: a success that was already in flight when a
+      // concurrent call earned a 429 must not cancel the
+      // cooldown that 429 just started. Only an expired
+      // cooldown is cleared (providerCooldownRemainingMs
+      // deletes it); an active one is preserved.
+      providerCooldownRemainingMs(provider);
       return response.json();
     }
 
     lastError = new Error(`${provider} API error: HTTP ${response.status}`);
-    const retryable = response.status === 429 || response.status >= 500;
-    if (retryable && attempt === 0) {
-      await sleepImpl(retryDelayMs(response, attempt));
+    if (response.status === 429) {
+      const retryAfterMs = parseRetryAfterMs(response);
+      if (
+        attempt === 0 &&
+        retryAfterMs !== null &&
+        retryAfterMs <= MAX_INLINE_RETRY_AFTER_MS &&
+        !signal?.aborted
+      ) {
+        await sleepImpl(retryAfterMs);
+        continue;
+      }
+      // Honour the limit: cool this provider down instead of
+      // retrying into it. Retry-After absent still means stop —
+      // default cooldown, capped so a bogus header cannot mute a
+      // provider for the isolate's lifetime.
+      const cooldownMs = Math.min(
+        Math.max(retryAfterMs ?? DEFAULT_COOLDOWN_MS, 1000),
+        MAX_COOLDOWN_MS,
+      );
+      // WS49: concurrent in-flight 429s can finish out of
+      // order — a shorter cooldown must never overwrite a
+      // longer active one. Extend to the maximum.
+      const until = Date.now() + cooldownMs;
+      providerCooldowns.set(
+        provider,
+        Math.max(providerCooldowns.get(provider) || 0, until),
+      );
+      lastError.code = "PROVIDER_COOLDOWN";
+      throw lastError;
+    }
+    if (response.status >= 500 && attempt === 0 && !signal?.aborted) {
+      await sleepImpl(200);
       continue;
     }
     throw lastError;

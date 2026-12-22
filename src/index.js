@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
+  CACHE_STALE_SECONDS,
   CACHE_TTL_SECONDS,
   PAGE_CACHE_NAMESPACE,
   SUPPORTED_PROVIDERS,
@@ -98,7 +99,7 @@ app.use("/v1/*", async (c, next) => {
   if (c.req.method !== "GET" || c.res.status !== 200) return;
   c.header(
     "Cache-Control",
-    "public, max-age=60, stale-while-revalidate=300",
+    "public, max-age=300, stale-while-revalidate=900",
   );
   // Hash without the per-response timestamp, or the ETag would
   // change every request and revalidation would never hit.
@@ -163,7 +164,151 @@ function derivePartial({ partial, errors = [], items = [], allProvidersFailed = 
   return Boolean(partial) || errors.length > 0;
 }
 
-function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}, storeCache = true, shortTtl = false) {
+// Isolate-local page cache + in-flight load coalescing, keyed by
+// the CACHE binding identity (WeakMap, so test envs never leak
+// into each other). KV remains the shared cache; the isolate copy
+// skips even the KV round-trip on hot keys, and concurrent
+// identical misses share one provider aggregation instead of
+// stampeding providers (and their rate limits) in parallel.
+const isolatePageCaches = new WeakMap();
+const inflightFeedLoads = new WeakMap();
+const ISOLATE_PAGE_CACHE_MAX = 128;
+// WS50: after a failed/degraded SWR background refresh, wait
+// this long before revalidating the same key again, so a
+// provider outage does not turn every stale serve into a new
+// background aggregation. Stale pages keep serving meanwhile.
+export const SWR_REFRESH_FAILURE_BACKOFF_MS = 20_000;
+const swrRefreshBackoffs = new WeakMap();
+const SWR_BACKOFF_MAX = 256;
+
+function scopedMap(root, c) {
+  const scope =
+    c.env?.CACHE && typeof c.env.CACHE === "object" ? c.env.CACHE : c.env;
+  if (!scope || typeof scope !== "object") return null;
+  let map = root.get(scope);
+  if (!map) {
+    map = new Map();
+    root.set(scope, map);
+  }
+  return map;
+}
+
+function isCompleteCachedPage(entry) {
+  return (
+    entry?.items?.length > 0 &&
+    entry.partial !== true &&
+    !entry.allProvidersFailed &&
+    !(entry.providerWarnings?.length > 0)
+  );
+}
+
+// fresh: serve. stale: complete page past its fresh TTL but
+// inside the SWR window — serve instantly, revalidate in the
+// background. expired: foreground load. Entries stored before
+// timestamps existed (WS48) are expired, never fresh: their
+// age is unknown, and treating them as fresh let them be
+// promoted into the isolate cache with no expiry at all, so
+// they served indefinitely past their KV TTL. A foreground
+// load replaces them with a timestamped entry. Degraded
+// entries never stale-serve.
+function cachedPageState(entry, now = Date.now()) {
+  if (!entry || !(entry.items || entry.photographer)) return "miss";
+  if (!Number.isFinite(entry.cacheFreshUntil)) return "expired";
+  if (now < entry.cacheFreshUntil) return "fresh";
+  if (
+    isCompleteCachedPage(entry) &&
+    Number.isFinite(entry.cacheStaleUntil) &&
+    now < entry.cacheStaleUntil
+  ) {
+    return "stale";
+  }
+  return "expired";
+}
+
+function entryStoredAt(entry) {
+  return Number.isFinite(entry?.cacheStoredAt)
+    ? entry.cacheStoredAt
+    : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * WS51 downgrade guard, shared by the isolate cache and KV:
+ * keep `existing` over `incoming` when replacing it would
+ * downgrade the cached page —
+ *  - a degraded incoming page never replaces a complete
+ *    existing page, whatever their ages;
+ *  - otherwise a strictly newer existing page wins over an
+ *    older incoming one finishing late.
+ * A complete incoming page still upgrades a degraded
+ * existing page even when the degraded one is newer.
+ *
+ * WS54: an existing page expired beyond its stale window can
+ * never serve again, so it never blocks an incoming page —
+ * keeping it (and promoting it into the isolate cache, which
+ * has no expiry eviction) meant a degraded foreground result
+ * was never short-TTL cached and every request during a
+ * provider outage re-aggregated. Legacy timestamp-less
+ * entries have no stale deadline and keep the WS48 behaviour.
+ */
+function shouldKeepExistingPage(existing, incoming) {
+  if (!existing || !incoming || existing === incoming) return false;
+  if (
+    Number.isFinite(existing.cacheStaleUntil) &&
+    Date.now() >= existing.cacheStaleUntil
+  ) {
+    return false;
+  }
+  const existingComplete = isCompleteCachedPage(existing);
+  const incomingComplete = isCompleteCachedPage(incoming);
+  if (incomingComplete && !existingComplete) return false;
+  if (existingComplete && !incomingComplete) return true;
+  return entryStoredAt(existing) > entryStoredAt(incoming);
+}
+
+function rememberIsolatePage(c, cacheKey, entry) {
+  const map = scopedMap(isolatePageCaches, c);
+  if (!map || !entry) return;
+  // WS48: never promote a timestamp-less legacy entry into
+  // the isolate cache — it would have no expiry there.
+  if (!Number.isFinite(entry.cacheFreshUntil)) return;
+  // WS51: never downgrade a newer/complete isolate entry.
+  if (shouldKeepExistingPage(map.get(cacheKey), entry)) return;
+  map.delete(cacheKey);
+  map.set(cacheKey, entry);
+  while (map.size > ISOLATE_PAGE_CACHE_MAX) {
+    map.delete(map.keys().next().value);
+  }
+}
+
+function swrBackoffActive(c, cacheKey, now = Date.now()) {
+  const map = scopedMap(swrRefreshBackoffs, c);
+  if (!map) return false;
+  const until = map.get(cacheKey) || 0;
+  if (until <= now) {
+    map.delete(cacheKey);
+    return false;
+  }
+  return true;
+}
+
+function noteSwrRefreshFailure(c, cacheKey, now = Date.now()) {
+  const map = scopedMap(swrRefreshBackoffs, c);
+  if (!map) return;
+  for (const [key, until] of map) {
+    if (until <= now) map.delete(key);
+  }
+  map.delete(cacheKey);
+  map.set(cacheKey, now + SWR_REFRESH_FAILURE_BACKOFF_MS);
+  while (map.size > SWR_BACKOFF_MAX) {
+    map.delete(map.keys().next().value);
+  }
+}
+
+function clearSwrRefreshBackoff(c, cacheKey) {
+  scopedMap(swrRefreshBackoffs, c)?.delete(cacheKey);
+}
+
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}, storeCache = true, shortTtl = false, staleSeconds = 0) {
   // Cache-partial semantics: a partial/short/empty/failed
   // page is cached only briefly (EMPTY TTL), with its
   // warnings, provider contract and exact partial flag
@@ -174,42 +319,76 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
   // degraded result must not downgrade a good page). A
   // complete page always upgrades a cached partial.
   const degraded = shortTtl || partial || items.length === 0;
+  const now = Date.now();
+  const freshSeconds = degraded ? CACHE_TTL_SECONDS.EMPTY : ttlSeconds;
+  const entry = {
+    items,
+    hasMore,
+    ...extra,
+    // Exact reported flag, stored even when false: the
+    // cached response must derive the same partial value
+    // as the fresh one (WS37).
+    partial: Boolean(partial),
+    // Provider warnings are part of the cached page: a
+    // cached partial/failed response must not lose them
+    // and look like a complete empty result.
+    ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
+    // The provider contract is part of the cached page too:
+    // a cached all-providers-failed page must not come back
+    // looking like an honest empty result.
+    ...providerMeta(contract),
+    // SWR timestamps: KV keeps the entry for fresh+stale;
+    // past fresh, complete pages stale-serve while one
+    // background refresh revalidates (see cachedFeed).
+    cacheStoredAt: now,
+    cacheFreshUntil: now + freshSeconds * 1000,
+    cacheStaleUntil:
+      now + (freshSeconds + (degraded ? 0 : staleSeconds)) * 1000,
+  };
+  if (storeCache && !degraded) rememberIsolatePage(c, cacheKey, entry);
   const store = async () => {
+    // WS51: check the isolate cache as well as KV. The store
+    // runs in the background, so a newer/complete page may
+    // land in this isolate after this load finished, while KV
+    // (eventually consistent) may not show it yet — a KV-only
+    // check would let this write downgrade both copies. The
+    // isolate check therefore runs again after the async KV
+    // read below, immediately before the write.
     if (degraded) {
       // Strict read: if the existing entry cannot be read we
       // cannot prove overwriting is safe, so the background
       // store fails closed (logged by the waitUntil catch)
       // instead of downgrading a possibly-complete page.
+      // Timestamp comparison included (WS51): a newer KV
+      // entry wins over this older degraded one, and a
+      // complete KV entry wins at any age. Promoting it back
+      // into the isolate cache is itself guarded, so an older
+      // KV page cannot downgrade a newer isolate page.
       const existing = await getCachedJsonStrict(c.env, cacheKey);
-      const existingComplete =
-        existing?.items?.length > 0 &&
-        existing.partial !== true &&
-        !existing.allProvidersFailed &&
-        !(existing.providerWarnings?.length > 0);
-      if (existingComplete) return;
+      if (shouldKeepExistingPage(existing, entry)) {
+        rememberIsolatePage(c, cacheKey, existing);
+        return;
+      }
+    } else {
+      // A complete page finishing late must not overwrite a
+      // newer complete page already in KV. Best-effort read:
+      // a KV read failure must not block storing a complete
+      // page (the isolate re-check below still runs).
+      const existing = await getCachedJson(c.env, cacheKey);
+      if (shouldKeepExistingPage(existing, entry)) {
+        rememberIsolatePage(c, cacheKey, existing);
+        return;
+      }
     }
+    const isolateEntry = scopedMap(isolatePageCaches, c)?.get(cacheKey);
+    if (shouldKeepExistingPage(isolateEntry, entry)) return;
     await setCachedJson(
       c.env,
       cacheKey,
-      {
-        items,
-        hasMore,
-        ...extra,
-        // Exact reported flag, stored even when false: the
-        // cached response must derive the same partial value
-        // as the fresh one (WS37).
-        partial: Boolean(partial),
-        // Provider warnings are part of the cached page: a
-        // cached partial/failed response must not lose them
-        // and look like a complete empty result.
-        ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
-        // The provider contract is part of the cached page too:
-        // a cached all-providers-failed page must not come back
-        // looking like an honest empty result.
-        ...providerMeta(contract),
-      },
-      degraded ? CACHE_TTL_SECONDS.EMPTY : ttlSeconds,
+      entry,
+      freshSeconds + (degraded ? 0 : staleSeconds),
     );
+    if (storeCache) rememberIsolatePage(c, cacheKey, entry);
   };
   const jobs = storeCache ? [store()] : [];
   if (items.length > 0) {
@@ -222,9 +401,10 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
   );
 }
 
-function feedResponse(c, { items, hasMore, cached, page, pageSize, errors, partial, nextCursor = null, stopReason = null, ...contract }) {
+function feedResponse(c, { items, hasMore, cached, stale = false, page, pageSize, errors, partial, nextCursor = null, stopReason = null, ...contract }) {
   return jsonSuccess(c, items, {
     cached,
+    ...(stale ? { stale: true } : {}),
     page,
     nextCursor,
     stopReason,
@@ -307,7 +487,7 @@ function toneColorKey({ tone, color }) {
  * (e.g. photographer identity) and provider contract, and
  * report cached: true.
  */
-async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, bypassCacheRead = false, storeCache = true }) {
+async function cachedFeed(c, { cacheKey, ttl, staleSeconds = 0, page, pageSize, loader, respond, bypassCacheRead = false, storeCache = true }) {
   // Page cache is opportunistic: a KV read failure is a miss
   // and the loader serves fresh provider data — never an
   // empty page or a restart. (Authoritative cursor state is
@@ -316,76 +496,142 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, b
   // bypasses both (it is not the page-param page the key
   // names), while refresh=1 bypasses only the read and still
   // stores the fresh page under the same key.
-  const cached = bypassCacheRead ? null : await getCachedJson(c.env, cacheKey);
-  if (cached && (cached.items || cached.photographer)) {
-    return respond({
-      ...cached,
-      errors: cached.providerWarnings || [],
-      // Same derivation as fresh (WS37). Entries stored
-      // before the exact flag was recorded have no partial
-      // field; derivePartial's warning rule covers them,
-      // including all-failed entries stored as partial:true
-      // by older code (complete failure is not partial).
-      partial: derivePartial({
-        partial: cached.partial,
-        errors: cached.providerWarnings || [],
-        items: cached.items || [],
-        allProvidersFailed: Boolean(cached.allProvidersFailed),
-      }),
-      cached: true,
-      page: cached.page ?? page,
-      pageSize,
-    });
-  }
-  const {
-    items,
-    hasMore,
-    errors = [],
-    partial,
-    extra = {},
-    nextCursor = null,
-    stopReason = null,
-    page: resultPage,
-    ...contract
-  } = await loader();
-  const isPartial = derivePartial({
-    partial,
-    errors,
-    items,
-    allProvidersFailed: Boolean(contract.allProvidersFailed),
-  });
-  const continuation = {
-    nextCursor,
-    stopReason,
-    page: resultPage ?? page,
+  const loadAndStore = () => {
+    const inflight = storeCache ? scopedMap(inflightFeedLoads, c) : null;
+    const existing = inflight?.get(cacheKey);
+    if (existing) return existing;
+    const promise = (async () => {
+      const {
+        items,
+        hasMore,
+        errors = [],
+        partial,
+        extra = {},
+        nextCursor = null,
+        stopReason = null,
+        page: resultPage,
+        ...contract
+      } = await loader();
+      const isPartial = derivePartial({
+        partial,
+        errors,
+        items,
+        allProvidersFailed: Boolean(contract.allProvidersFailed),
+      });
+      const continuation = {
+        nextCursor,
+        stopReason,
+        page: resultPage ?? page,
+      };
+      // Short TTL is a caching decision only, kept separate from
+      // the reported partial flag (WS37): a short page that
+      // stopped for depth/deadline/budget is not exhaustive, and
+      // an empty/failed page must not stick — cache all of those
+      // briefly even when partial is false (depth-limit short
+      // page, complete provider failure).
+      const shortTtl =
+        isPartial ||
+        items.length === 0 ||
+        Boolean(contract.allProvidersFailed) ||
+        (stopReason !== "exhausted" && items.length < pageSize);
+      cacheAndStore(
+        c, cacheKey, items, hasMore, ttl, isPartial,
+        { ...extra, ...continuation, pageSize }, errors, contract, storeCache,
+        shortTtl, staleSeconds,
+      );
+      return {
+        items,
+        hasMore,
+        errors,
+        partial: isPartial,
+        cached: false,
+        pageSize,
+        ...providerMeta(contract),
+        ...extra,
+        ...continuation,
+      };
+    })();
+    if (inflight) {
+      inflight.set(cacheKey, promise);
+      const done = () => {
+        if (inflight.get(cacheKey) === promise) inflight.delete(cacheKey);
+      };
+      promise.then(done, done);
+    }
+    return promise;
   };
-  // Short TTL is a caching decision only, kept separate from
-  // the reported partial flag (WS37): a short page that
-  // stopped for depth/deadline/budget is not exhaustive, and
-  // an empty/failed page must not stick — cache all of those
-  // briefly even when partial is false (depth-limit short
-  // page, complete provider failure).
-  const shortTtl =
-    isPartial ||
-    items.length === 0 ||
-    Boolean(contract.allProvidersFailed) ||
-    (stopReason !== "exhausted" && items.length < pageSize);
-  cacheAndStore(
-    c, cacheKey, items, hasMore, ttl, isPartial,
-    { ...extra, ...continuation, pageSize }, errors, contract, storeCache,
-    shortTtl,
-  );
-  return respond({
-    items,
-    hasMore,
-    errors,
-    partial: isPartial,
-    cached: false,
-    pageSize,
-    ...providerMeta(contract),
-    ...extra,
-    ...continuation,
-  });
+
+  if (!bypassCacheRead) {
+    const isolate = scopedMap(isolatePageCaches, c)?.get(cacheKey);
+    let cached = isolate || null;
+    let state = cachedPageState(cached);
+    if (state === "miss" || state === "expired") {
+      cached = await getCachedJson(c.env, cacheKey);
+      state = cachedPageState(cached);
+      if (state === "fresh" || state === "stale") {
+        rememberIsolatePage(c, cacheKey, cached);
+      }
+    }
+    if (state === "fresh" || state === "stale") {
+      if (state === "stale" && !swrBackoffActive(c, cacheKey)) {
+        // SWR: serve the complete stale page now; exactly one
+        // coalesced background load revalidates it. A degraded
+        // refresh never downgrades it (cacheAndStore guard).
+        // WS50: a failed or degraded refresh backs this key
+        // off for SWR_REFRESH_FAILURE_BACKOFF_MS — the stale
+        // page keeps serving, but repeated requests do not
+        // each spawn another background aggregation into a
+        // provider outage. Aggregation reports most failures
+        // as a degraded result rather than throwing, so both
+        // outcomes count.
+        c.executionCtx?.waitUntil(
+          loadAndStore().then(
+            (result) => {
+              const degradedRefresh =
+                result.partial ||
+                result.allProvidersFailed ||
+                !result.items?.length ||
+                result.errors?.length > 0 ||
+                (result.stopReason !== "exhausted" &&
+                  result.items.length < pageSize);
+              if (degradedRefresh) {
+                noteSwrRefreshFailure(c, cacheKey);
+              } else {
+                clearSwrRefreshBackoff(c, cacheKey);
+              }
+            },
+            (error) => {
+              noteSwrRefreshFailure(c, cacheKey);
+              console.error(
+                `[wallsync-api] [${c.get("requestId")}] background revalidate failed:`,
+                error,
+              );
+            },
+          ),
+        );
+      }
+      return respond({
+        ...cached,
+        errors: cached.providerWarnings || [],
+        // Same derivation as fresh (WS37). Entries stored
+        // before the exact flag was recorded have no partial
+        // field; derivePartial's warning rule covers them,
+        // including all-failed entries stored as partial:true
+        // by older code (complete failure is not partial).
+        partial: derivePartial({
+          partial: cached.partial,
+          errors: cached.providerWarnings || [],
+          items: cached.items || [],
+          allProvidersFailed: Boolean(cached.allProvidersFailed),
+        }),
+        cached: true,
+        stale: state === "stale",
+        page: cached.page ?? page,
+        pageSize,
+      });
+    }
+  }
+  return respond(await loadAndStore());
 }
 
 // Recoverable restart signal for cursor errors (WS35): the
@@ -455,6 +701,7 @@ app.get("/v1/discover", async (c) => continuationRoute(c, async () => {
     bypassCacheRead: Boolean(cursor) || refresh,
     storeCache: !cursor,
     ttl: CACHE_TTL_SECONDS.FEED,
+    staleSeconds: CACHE_STALE_SECONDS.FEED,
     page,
     pageSize,
     loader: () =>
@@ -500,6 +747,7 @@ app.get("/v1/search", async (c) => continuationRoute(c, async () => {
     bypassCacheRead: Boolean(cursor) || refresh,
     storeCache: !cursor,
     ttl: CACHE_TTL_SECONDS.SEARCH,
+    staleSeconds: CACHE_STALE_SECONDS.SEARCH,
     page,
     pageSize,
     loader: () =>
@@ -562,7 +810,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
   const { refresh } = parsedRefresh;
   const id = String(c.req.param("id") || "").trim();
 
-  const respond = ({ items, hasMore, photographer, errors, partial, cached, nextCursor = null, stopReason = null, page: resultPage, ...contract }) =>
+  const respond = ({ items, hasMore, photographer, errors, partial, cached, stale = false, nextCursor = null, stopReason = null, page: resultPage, ...contract }) =>
     jsonSuccess(
       c,
       {
@@ -579,6 +827,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
       },
       {
         cached,
+        ...(stale ? { stale: true } : {}),
         page: resultPage ?? page,
         pageSize,
         count: items.length,
@@ -600,6 +849,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
     bypassCacheRead: Boolean(cursor) || refresh,
     storeCache: !cursor,
     ttl: CACHE_TTL_SECONDS.FEED,
+    staleSeconds: CACHE_STALE_SECONDS.FEED,
     page,
     pageSize,
     loader: async () => {

@@ -469,7 +469,7 @@ test("cache: complete result upgrades a cached partial entry", async () => {
       assert.equal(stored.partial, false, "partial upgraded to complete (exact flag stored)");
       assert.equal(stored.items.length, 6);
       const feedPut = kv.puts.find((put) => put.key === key);
-      assert.equal(feedPut.ttlSeconds, 900, "complete page gets full feed TTL");
+      assert.equal(feedPut.ttlSeconds, 4500, "complete page kept fresh 900s + SWR stale 3600s");
     },
   ));
 });

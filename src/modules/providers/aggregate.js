@@ -61,8 +61,8 @@ import { getActiveAdapters, getProviderAdapter, isProviderConfigured } from "./a
 // timeout with no page at all. Filtered requests reserve part of
 // the budget for extraction so a slow provider cannot starve it;
 // if providers answer fast, extraction gets the whole remainder.
-export const AGGREGATION_DEADLINE_MS = 6000;
-export const EXTRACTION_RESERVE_MS = 2000;
+export const AGGREGATION_DEADLINE_MS = 4500;
+export const EXTRACTION_RESERVE_MS = 1500;
 // Filtered requests only: once this much of the deadline has
 // passed and the pool already holds at least twice a page of
 // candidates, remaining stragglers are cut instead of letting
@@ -70,7 +70,16 @@ export const EXTRACTION_RESERVE_MS = 2000;
 // budget for one dead provider starved extraction in live
 // testing (amoled yield 5/20); the pool in hand was already
 // enough to classify.
-export const FILTERED_STRAGGLER_CUTOFF_MS = 2000;
+export const FILTERED_STRAGGLER_CUTOFF_MS = 1500;
+// Unfiltered early-partial cutoff: once this much of the deadline
+// has passed and the pool in hand already fills the page plus its
+// sentinel (with headroom for dedupe/museum cap), slow stragglers
+// are cut and resumed via the cursor on the next page instead of
+// making a full page wait for the slowest provider. Live local
+// testing showed one 10s discover while fast providers had
+// already answered; a full page in hand is worth more than the
+// last provider's share of this segment.
+export const EARLY_PARTIAL_CUTOFF_MS = 2500;
 
 // Gate-attrition backfill (live testing 2026-12-15): a
 // single-provider Unsplash Travel page returned 11 of 20 because
@@ -1124,13 +1133,25 @@ async function runSegment(ctx, segment) {
           resolve("cut");
         };
         timer = setTimeout(cut, remainingMs);
-        if (filtering && states.length > 1) {
-          // Filtered requests only: once the candidate pool in
-          // hand is at least twice a page, cut stragglers
-          // instead of letting them consume the extraction
-          // budget. Their state resumes via the cursor.
+        if (states.length > 1) {
+          // Straggler cut, filtered and unfiltered: filtered
+          // requests cut once the candidate pool is at least
+          // twice a page (protecting the extraction budget);
+          // unfiltered requests cut once the pool fills the
+          // page plus sentinel with dedupe/museum headroom
+          // (early partial — the page is already full, the
+          // straggler resumes via the cursor next page). Cut
+          // providers are flagged partial exactly like a
+          // deadline cut, never silently dropped.
+          const cutoffMs = Math.min(
+            filtering ? FILTERED_STRAGGLER_CUTOFF_MS : EARLY_PARTIAL_CUTOFF_MS,
+            Math.max(0, cutAt - ctx.startedAt),
+          );
+          const poolTarget = filtering
+            ? (pageSize + 1) * 2
+            : Math.ceil((pageSize + 1) * 1.25);
           stragglerTimer = setInterval(() => {
-            if (Date.now() - ctx.startedAt < FILTERED_STRAGGLER_CUTOFF_MS) return;
+            if (Date.now() - ctx.startedAt < cutoffMs) return;
             const poolSize =
               states.reduce((sum, state) => sum + state.queue.length, 0) +
               [...settled.values()].reduce(
@@ -1139,8 +1160,11 @@ async function runSegment(ctx, segment) {
                 0,
               );
             const pending = indices.some((index) => !settled.has(index));
-            if (pending && poolSize >= (pageSize + 1) * 2) cut();
-          }, 250);
+            const settledFulfilled = [...settled.values()].some(
+              (result) => result.status === "fulfilled",
+            );
+            if (pending && settledFulfilled && poolSize >= poolTarget) cut();
+          }, 100);
           stragglerTimer.unref?.();
         }
       }),
