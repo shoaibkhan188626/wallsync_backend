@@ -47,6 +47,10 @@ export async function filterPoolByToneColor(
     env = null,
     populateColor: populateColorOption = null,
     budgetMs = null,
+    // Aggregate deepening rounds share one extraction cap across
+    // chunks and keep the sentinel match that proves hasMore.
+    maxExtractions = MAX_COLOR_EXTRACTIONS,
+    returnSentinel = false,
     deps = {},
   } = {},
 ) {
@@ -62,6 +66,7 @@ export async function filterPoolByToneColor(
   let extractions = 0;
   let nextIndex = 0;
   let budgetExhausted = false;
+  let extractionCapReached = false;
 
   await new Promise((resolve) => {
     let inFlight = 0;
@@ -116,7 +121,8 @@ export async function filterPoolByToneColor(
           }
           continue;
         }
-        if (extractions >= MAX_COLOR_EXTRACTIONS) {
+        if (extractions >= maxExtractions) {
+          extractionCapReached = true;
           // Cap reached for uncoloured items; keep scanning,
           // later items may carry a provider-supplied colour.
           continue;
@@ -172,7 +178,9 @@ export async function filterPoolByToneColor(
 
   matches.sort((a, b) => a.index - b.index);
   return {
-    items: matches.slice(0, pageSize).map((match) => match.item),
+    items: matches
+      .slice(0, pageSize + (returnSentinel ? 1 : 0))
+      .map((match) => match.item),
     hasMore: matches.length > pageSize,
     partial: budgetExhausted,
     colorStats: {
@@ -182,6 +190,8 @@ export async function filterPoolByToneColor(
       matched: matches.length,
       extractions,
       budgetExhausted,
+      extractionCapReached,
+      unexamined: pool.length - examined,
     },
   };
 }

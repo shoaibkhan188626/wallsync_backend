@@ -1,5 +1,9 @@
 import { interleaveBuckets, normalizeUrlKey } from "./interleave.js";
-import { isRelevantToQuery, queryTokens } from "./relevance.js";
+import {
+  isCategoryRelevant,
+  isRelevantToQuery,
+  queryTokens,
+} from "./relevance.js";
 
 // Museum-collection providers: valuable, but their popular feeds
 // (portrait paintings, manuscripts, artefacts) dominated the All
@@ -16,6 +20,7 @@ import { seedPageOffset, seededShuffle } from "./seed.js";
 import {
   filterPoolByToneColor,
   FILTER_OVERFETCH_MULTIPLIER,
+  MAX_COLOR_EXTRACTIONS,
   MAX_PER_PROVIDER_FILTERED,
 } from "./colorFilter.js";
 import { populateDominantColor } from "../color/dominantColor.js";
@@ -77,6 +82,17 @@ export const SEARCH_RELEVANCE_EXTRA_PAGES = 2;
 // deadline still bounds total time and subrequests stay small
 // because only one adapter is fetching.
 export const MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST = 5;
+// Deepening rounds (iteration 2): when relevance/tone filtering
+// drops so much that the page cannot fill — or a search would
+// return a false empty — providers that are not exhausted are
+// probed further, continuing from the provider page where the
+// previous round stopped, until the window fills, the provider
+// is exhausted, the deadline cuts, or these bounds hit. The
+// deadline remains the real bound; these caps bound subrequests
+// when providers answer fast with endless rejects.
+export const MAX_DEEPEN_ROUNDS = 4;
+export const DEEPEN_PAGES_PER_ROUND = 5;
+export const MAX_TOTAL_PROVIDER_PAGES = 25;
 
 /**
  * Fetch one provider bucket, backfilling subsequent provider
@@ -99,12 +115,23 @@ export const MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST = 5;
  */
 export async function fetchProviderBucketDetailed(
   adapter,
-  { mode, query, category, categoryFromQuery, page, askSize, target, env, signal, maxPages = MAX_PROVIDER_PAGES_PER_REQUEST, photographerId = null, acceptItem = null },
+  { mode, query, category, categoryFromQuery, page, askSize, target, env, signal, maxPages = MAX_PROVIDER_PAGES_PER_REQUEST, photographerId = null, acceptItem = null, seenIds = null, onProgress = null },
 ) {
   const bucket = [];
   const warnings = [];
-  const seen = new Set();
+  // Shared across deepening rounds so continuation pages dedupe
+  // against everything already collected.
+  const seen = seenIds || new Set();
   let consecutiveEmptyPages = 0;
+  let pagesFetched = 0;
+  let exhausted = false;
+  const reportProgress = () => {
+    // Deadline handling: whoever cuts this fetch off (aggregate
+    // race, photographer grace) must still be able to return the
+    // items already collected as a partial page instead of
+    // dropping them as a failed provider.
+    onProgress?.({ items: [...bucket], warnings: [...warnings] });
+  };
   const warn = (message) => {
     if (!warnings.some((warning) => warning.message === message)) {
       warnings.push({ provider: adapter.name, message });
@@ -115,7 +142,7 @@ export async function fetchProviderBucketDetailed(
     pageOffset < maxPages && bucket.length < target;
     pageOffset += 1
   ) {
-    if (pageOffset > 0 && signal?.aborted) {
+    if (signal?.aborted && pageOffset > 0) {
       // The deadline cut backfill short of the target: what is
       // in hand is real, but the page is partial.
       logProviderError(
@@ -164,6 +191,7 @@ export async function fetchProviderBucketDetailed(
       );
       break;
     }
+    pagesFetched += 1;
     const rawCount = items?.length || 0;
     for (const item of items || []) {
       if (bucket.length >= target) break;
@@ -178,9 +206,21 @@ export async function fetchProviderBucketDetailed(
     // items were all duplicates or relevance rejects is NOT
     // exhaustion — real matches may sit on the next page.
     consecutiveEmptyPages = rawCount === 0 ? consecutiveEmptyPages + 1 : 0;
-    if (consecutiveEmptyPages >= 2) break;
+    reportProgress();
+    if (consecutiveEmptyPages >= 2) {
+      exhausted = true;
+      break;
+    }
   }
-  return { items: bucket, warnings };
+  return {
+    items: bucket,
+    warnings,
+    // Where a deepening round continues, and whether probing
+    // deeper can still yield anything.
+    nextPage: page + pagesFetched,
+    pagesFetched,
+    exhausted,
+  };
 }
 
 /**
@@ -229,11 +269,17 @@ export function logProviderError(providerName, reason) {
  * photographic items at all there is nothing to protect, so
  * museum providers fill the page rather than returning empty.
  */
-export function museumAllowance(photoCount) {
+export function museumAllowance(photoCount, pageSize = null) {
   if (photoCount <= 0) return Number.POSITIVE_INFINITY;
-  return Math.floor(
+  const byPhoto = Math.floor(
     (photoCount * MUSEUM_PAGE_SHARE) / (1 - MUSEUM_PAGE_SHARE),
   );
+  // On a full page the assembled share also binds: beside 18
+  // photographic candidates a 20-item page shows only 14 of them
+  // if 6 museum items join, which is 30% museum, not 25%.
+  return pageSize === null
+    ? byPhoto
+    : Math.min(byPhoto, Math.floor(pageSize * MUSEUM_PAGE_SHARE));
 }
 
 function dedupeKeys(item) {
@@ -341,7 +387,7 @@ export function paginateBuckets(
       }
     }
     const museumCap = museumMode
-      ? museumAllowance(photoCount)
+      ? museumAllowance(photoCount, pageSize)
       : Number.POSITIVE_INFINITY;
 
     const selected = [];
@@ -396,28 +442,6 @@ export function paginateBuckets(
   return { items, hasMore };
 }
 
-/**
- * Museum cap for a filtered candidate pool window (tone/colour
- * requests keep windowed candidate pools): trim museum buckets
- * to the allowance beside the photographic candidates actually
- * present, instead of a share of the requested pageSize.
- */
-function capMuseumWindow(windowed, bucketNames) {
-  let photoCount = 0;
-  windowed.forEach((bucket, index) => {
-    if (!MUSEUM_PROVIDERS.has(bucketNames[index])) photoCount += bucket.length;
-  });
-  if (photoCount === 0) return windowed;
-  let kept = 0;
-  const allowance = museumAllowance(photoCount);
-  return windowed.map((bucket, index) => {
-    if (!MUSEUM_PROVIDERS.has(bucketNames[index])) return bucket;
-    const slice = bucket.slice(0, Math.max(0, allowance - kept));
-    kept += slice.length;
-    return slice;
-  });
-}
-
 export async function aggregateFromProviders({
   env,
   mode = "popular",
@@ -464,34 +488,42 @@ export async function aggregateFromProviders({
 
   const startedAt = Date.now();
   const filtering = (tone && tone !== "all") || Boolean(color);
-  // User search (not category-derived) is relevance-guarded:
-  // zero-overlap fuzzy fallbacks are dropped while buckets fill
-  // (see fetchProviderBucketDetailed), so nonsense queries
-  // return an honest empty page and real matches beyond the
-  // first candidate window are still reachable. A query with no
-  // significant token (punctuation / generic terms only) has no
-  // signal to match against and is empty without touching a
-  // provider — unless a category filter supplies the signal.
-  const relevanceTokens =
-    mode === "search" && !categoryFromQuery && query
-      ? queryTokens(query)
-      : null;
-  if (relevanceTokens && relevanceTokens.length === 0 && !category) {
-    return {
-      items: [],
-      hasMore: false,
-      errors: [],
-      partial: false,
-      ...providerContract([], []),
-    };
+  // The backend is authoritative for search relevance. User
+  // search is relevance-guarded while buckets fill (see
+  // fetchProviderBucketDetailed), so nonsense queries return an
+  // honest empty page and real matches beyond the first
+  // candidate window are still reachable by deepening. A query
+  // with no significant token (punctuation / generic terms only)
+  // and no category signal is empty without touching a provider.
+  // A category feed (query derived from the category) is judged
+  // on item text against the category keywords — adapters
+  // force-tag the derived category onto every item, so the
+  // categories field alone would let fuzzy fallbacks through.
+  // A search with only a category filter uses that category as
+  // the relevance signal.
+  let acceptItem = null;
+  if (mode === "search") {
+    if (categoryFromQuery && category) {
+      acceptItem = (item) => isCategoryRelevant(item, category);
+    } else {
+      const relevanceTokens = query ? queryTokens(query) : [];
+      if (relevanceTokens.length === 0 && !category) {
+        return {
+          items: [],
+          hasMore: false,
+          errors: [],
+          partial: false,
+          ...providerContract([], []),
+        };
+      }
+      acceptItem = (item) =>
+        isRelevantToQuery(item, relevanceTokens, { category });
+    }
   }
-  const acceptItem = relevanceTokens?.length
-    ? (item) => isRelevantToQuery(item, relevanceTokens)
-    : null;
   // Ask each provider for its share of one page plus one extra item
   // overall, so hasMore can be answered from items actually in hand.
-  // When filtering, overfetch a larger pool to extract+filter from
-  // (see FILTER_OVERFETCH_MULTIPLIER); unfiltered asks are unchanged.
+  // When filtering, overfetch a larger candidate pool to extract+
+  // filter from (see FILTER_OVERFETCH_MULTIPLIER).
   const perProviderLimit = filtering
     ? Math.min(
         MAX_PER_PROVIDER_FILTERED,
@@ -503,11 +535,6 @@ export async function aggregateFromProviders({
         ),
       )
     : Math.max(1, Math.ceil((pageSize + 1) / adapters.length));
-  // What each fetch actually asks upstream: filtered asks already
-  // overfetch for the colour pool; unfiltered asks double so gate
-  // attrition rarely needs a backfill round trip (see
-  // GATE_OVERFETCH_MULTIPLIER). perProviderLimit stays the bucket
-  // target backfill aims for.
   // Each provider's share of one app page (cursor pagination
   // segment size). The +1 sentinel lives in the bucket target,
   // never in the stride, so it cannot be skipped between pages.
@@ -527,8 +554,7 @@ export async function aggregateFromProviders({
 
   // Provider phase cutoff: the whole deadline unfiltered; when
   // filtering, leave EXTRACTION_RESERVE_MS of the deadline for
-  // colour extraction. A single-provider request gets the same
-  // budget — it either answers in time or the page is partial.
+  // colour extraction. Deepening rounds share this budget.
   const extractionReserveMs = Math.min(
     EXTRACTION_RESERVE_MS,
     Math.floor(deadlineMs / 3),
@@ -537,17 +563,14 @@ export async function aggregateFromProviders({
     ? Math.max(0, deadlineMs - extractionReserveMs)
     : deadlineMs;
   const providerAbort = new AbortController();
-
-  // Cursor pagination (see paginateBuckets): each bucket is
-  // fetched from the first provider page (plus seed offset) up
-  // to share*page survivors plus one sentinel, and app pages
-  // are simulated in order so deferred/surplus items carry
-  // over instead of being skipped. Filtered requests keep a
-  // windowed candidate pool per app page (colour extraction is
-  // budgeted per request, so reclassifying earlier pages'
-  // candidates is not viable); relevance filtering still
-  // happens while the bucket fills, before the window slice.
-  // Fetch depth is capped rather than probing unboundedly.
+  const museumMode = mode === "popular" && provider === "all";
+  const effectivePage = 1 + seedPageOffset(seed);
+  // Cursor pagination (see paginateBuckets): buckets are fetched
+  // from the first provider page (plus seed offset) and app pages
+  // are simulated in order, so deferred/surplus items carry over
+  // instead of being skipped. Filtered requests simulate over
+  // tone-matched buckets the same way (see below), which also
+  // puts the museum cap after the tone filter.
   const baseMaxPages =
     adapters.length === 1
       ? MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST
@@ -559,202 +582,372 @@ export async function aggregateFromProviders({
   const bucketTarget = filtering
     ? perProviderLimit * page
     : perProviderShare * page + 1;
-  const bucketSkip = perProviderLimit * (page - 1);
-  const effectivePage = 1 + seedPageOffset(seed);
-  // Track each provider's settlement as it happens so that, if the
-  // deadline fires, whoever already answered can be collected
-  // synchronously. The tracking handlers also mean a provider
-  // dropped at the deadline rejecting later (abort) is expected,
-  // not an unhandled rejection.
-  const states = adapters.map(() => ({ status: "pending" }));
-  const adapterPromises = adapters.map((adapter, idx) => {
-    let promise;
-    try {
-      promise = Promise.resolve(
-        fetchProviderBucketDetailed(adapter, {
-          mode,
-          query,
-          category,
-          categoryFromQuery,
-          page: effectivePage,
-          askSize: perProviderAsk,
-          target: bucketTarget,
-          env,
-          signal: providerAbort.signal,
-          maxPages: maxPagesPerProvider,
-          acceptItem,
-        }),
-      );
-    } catch (error) {
-      promise = Promise.reject(error);
-    }
-    promise.then(
-      (value) => {
-        states[idx] = { status: "fulfilled", value };
-      },
-      (reason) => {
-        states[idx] = { status: "rejected", reason };
-      },
-    );
-    return promise;
-  });
+  const matchedNeeded = pageSize * page + 1;
 
-  // Wait for every provider, but no longer than the provider
-  // budget: whoever has answered by then forms the pool. The
-  // deadline timer aborts in-flight provider fetches as it fires.
-  // Filtered requests also cut stragglers early once the pool in
-  // hand is sufficient (see FILTERED_STRAGGLER_CUTOFF_MS).
-  let providerTimer = null;
-  let stragglerTimer = null;
-  const settled = await Promise.race([
-    Promise.allSettled(adapterPromises),
-    new Promise((resolve) => {
-      const cut = () => {
-        providerAbort.abort();
-        resolve(null);
-      };
-      providerTimer = setTimeout(cut, providerBudgetMs);
-      if (filtering && adapters.length > 1) {
-        // Buckets are capped at bucketTarget, so the threshold
-        // cannot exceed what one answered provider can supply.
-        const poolThreshold = Math.min((pageSize + 1) * 2, bucketTarget);
-        stragglerTimer = setInterval(() => {
-          if (Date.now() - startedAt < FILTERED_STRAGGLER_CUTOFF_MS) {
-            return;
-          }
-          const poolSize = states.reduce(
-            (sum, state) =>
-              sum + (state.status === "fulfilled" ? state.value.items.length : 0),
-            0,
-          );
-          const pending = states.some((state) => state.status === "pending");
-          if (pending && poolSize >= poolThreshold) cut();
-        }, 250);
-        stragglerTimer.unref?.();
-      }
-    }),
-  ]);
-  clearTimeout(providerTimer);
-  if (stragglerTimer) clearInterval(stragglerTimer);
-
-  const buckets = [];
-  const bucketNames = [];
   const errors = [];
   const providersFailed = [];
   let partial = false;
-  const collectBucket = (result, adapterName) => {
-    buckets.push(result.items);
-    bucketNames.push(adapterName);
-    // Backfill failures after items were collected: partial
-    // page with a provider warning, not a failed provider.
-    if (result.warnings.length > 0) {
-      partial = true;
-      errors.push(...result.warnings);
+  let deadlineCut = false;
+  const pushError = (providerName, message) => {
+    if (!errors.some((e) => e.provider === providerName && e.message === message)) {
+      errors.push({ provider: providerName, message });
     }
   };
-  if (settled === null) {
-    partial = true;
-    // Collect whoever already answered; name the rest as timed
-    // out. Their fetches were aborted by providerAbort above.
-    states.forEach((result, idx) => {
-      const adapterName = adapters[idx].name;
-      if (result.status === "fulfilled") {
-        collectBucket(result.value, adapterName);
-      } else if (result.status === "rejected") {
-        logProviderError(adapterName, result.reason);
-        providersFailed.push(adapterName);
-        errors.push({ provider: adapterName, message: "Provider request failed" });
+  // Per-provider collection state across rounds. `stopped` means
+  // probing deeper is pointless or unsafe (failed, warned, or cut
+  // by the deadline); `exhausted` means the upstream ran out.
+  const states = adapters.map((adapter) => ({
+    adapter,
+    bucket: [],
+    seenIds: new Set(),
+    nextPage: effectivePage,
+    pagesFetched: 0,
+    exhausted: false,
+    stopped: false,
+    failed: false,
+  }));
+  const canDeepen = (state) =>
+    !state.exhausted &&
+    !state.stopped &&
+    !state.failed &&
+    state.pagesFetched < MAX_TOTAL_PROVIDER_PAGES;
+
+  /**
+   * One parallel fetch round over `indices`. Returns a Map of
+   * provider index -> items newly collected this round. If the
+   * provider budget expires mid-round, items a provider already
+   * collected (reported via onProgress) are kept as a partial
+   * bucket with a timeout warning — never dropped as a failed
+   * provider. Only a provider with nothing collected is failed.
+   */
+  async function fetchRound(indices, targetFor, maxPagesFor, { straggler = false } = {}) {
+    const chunks = new Map(indices.map((idx) => [idx, []]));
+    const remainingMs = providerBudgetMs - (Date.now() - startedAt);
+    if (indices.length === 0 || remainingMs <= 0) {
+      if (indices.length > 0) deadlineCut = true;
+      return chunks;
+    }
+    const progress = new Map();
+    const promises = indices.map((idx) => {
+      const state = states[idx];
+      let promise;
+      try {
+        promise = Promise.resolve(
+          fetchProviderBucketDetailed(state.adapter, {
+            mode,
+            query,
+            category,
+            categoryFromQuery,
+            page: state.nextPage,
+            askSize: perProviderAsk,
+            target: targetFor(idx),
+            env,
+            signal: providerAbort.signal,
+            maxPages: maxPagesFor(idx),
+            acceptItem,
+            seenIds: state.seenIds,
+            onProgress: (snapshot) => progress.set(idx, snapshot),
+          }),
+        );
+      } catch (error) {
+        promise = Promise.reject(error);
+      }
+      // Settlement tracking also keeps a late rejection from a
+      // deadline-cut provider from going unhandled.
+      promise.then(
+        (value) => progress.set(idx, { ...value, settled: "fulfilled" }),
+        (reason) => progress.set(idx, { settled: "rejected", reason }),
+      );
+      return promise;
+    });
+
+    let timer = null;
+    let stragglerTimer = null;
+    const settled = await Promise.race([
+      Promise.allSettled(promises),
+      new Promise((resolve) => {
+        const cut = () => {
+          providerAbort.abort();
+          resolve(null);
+        };
+        timer = setTimeout(cut, remainingMs);
+        if (straggler && filtering && adapters.length > 1) {
+          // Filtered requests only: once the pool in hand is at
+          // least twice a page, cut stragglers instead of letting
+          // them consume the extraction budget.
+          const poolThreshold = Math.min((pageSize + 1) * 2, bucketTarget);
+          stragglerTimer = setInterval(() => {
+            if (Date.now() - startedAt < FILTERED_STRAGGLER_CUTOFF_MS) return;
+            const poolSize = states.reduce(
+              (sum, state, idx) =>
+                sum +
+                state.bucket.length +
+                (progress.get(idx)?.items?.length || 0),
+              0,
+            );
+            const pending = indices.some(
+              (idx) => !progress.get(idx)?.settled,
+            );
+            if (pending && poolSize >= poolThreshold) cut();
+          }, 250);
+          stragglerTimer.unref?.();
+        }
+      }),
+    ]);
+    clearTimeout(timer);
+    if (stragglerTimer) clearInterval(stragglerTimer);
+
+    const collect = (idx, items) => {
+      states[idx].bucket.push(...items);
+      chunks.get(idx).push(...items);
+    };
+    const collectWarnings = (idx, warnings) => {
+      if (warnings?.length > 0) {
+        partial = true;
+        states[idx].stopped = true;
+        warnings.forEach((w) => pushError(w.provider, w.message));
+      }
+    };
+    const failOrWarn = (idx, message) => {
+      const state = states[idx];
+      state.stopped = true;
+      if (state.bucket.length > 0) {
+        // Items already in hand stay; this is a partial page
+        // with a warning, not a failed provider.
+        partial = true;
+        pushError(state.adapter.name, message);
       } else {
+        state.failed = true;
+        if (!providersFailed.includes(state.adapter.name)) {
+          providersFailed.push(state.adapter.name);
+        }
+        pushError(state.adapter.name, message);
+      }
+    };
+
+    indices.forEach((idx, position) => {
+      const state = states[idx];
+      const result = settled?.[position];
+      if (result?.status === "fulfilled") {
+        collect(idx, result.value.items);
+        state.nextPage = result.value.nextPage;
+        state.pagesFetched += result.value.pagesFetched;
+        state.exhausted = result.value.exhausted;
+        collectWarnings(idx, result.value.warnings);
+        return;
+      }
+      if (result?.status === "rejected") {
+        logProviderError(state.adapter.name, result.reason);
+        failOrWarn(idx, "Provider request failed");
+        return;
+      }
+      // Deadline/straggler cut: keep whatever was collected.
+      deadlineCut = true;
+      partial = true;
+      const snapshot = progress.get(idx);
+      if (snapshot?.settled === "fulfilled") {
+        collect(idx, snapshot.items);
+        state.nextPage = snapshot.nextPage;
+        state.pagesFetched += snapshot.pagesFetched;
+        state.exhausted = snapshot.exhausted;
+        collectWarnings(idx, snapshot.warnings);
+        return;
+      }
+      if (snapshot?.items?.length > 0) {
+        collect(idx, snapshot.items);
+        collectWarnings(idx, snapshot.warnings);
         logProviderError(
-          adapterName,
+          state.adapter.name,
           new Error(
-            `${adapterName} API error: cut at ${Date.now() - startedAt}ms by aggregation deadline`,
+            `${state.adapter.name} API error: cut at ${Date.now() - startedAt}ms by aggregation deadline`,
           ),
         );
-        providersFailed.push(adapterName);
-        errors.push({ provider: adapterName, message: "Provider request timed out" });
+        failOrWarn(idx, "Provider request timed out");
+        return;
       }
-    });
-  } else {
-    settled.forEach((result, idx) => {
-      const adapterName = adapters[idx].name;
-      if (result.status === "fulfilled") {
-        collectBucket(result.value, adapterName);
-      } else {
-        // Log one concise line server-side; clients only learn
-        // which provider failed.
-        logProviderError(adapterName, result.reason);
-        providersFailed.push(adapterName);
-        errors.push({ provider: adapterName, message: "Provider request failed" });
+      if (snapshot?.settled === "rejected") {
+        logProviderError(state.adapter.name, snapshot.reason);
+        failOrWarn(idx, "Provider request failed");
+        return;
       }
+      logProviderError(
+        state.adapter.name,
+        new Error(
+          `${state.adapter.name} API error: cut at ${Date.now() - startedAt}ms by aggregation deadline`,
+        ),
+      );
+      failOrWarn(idx, "Provider request timed out");
     });
+    return chunks;
   }
+
+  // Filtered state: tone-matched buckets built chunk by chunk as
+  // candidates arrive, so deepening rounds only classify new
+  // candidates and matched order stays a stable prefix.
+  const matchedBuckets = adapters.map(() => []);
+  let matchedTotal = 0;
+  let extractionsUsed = 0;
+  let extractionPartial = false;
+  let extractionBlocked = false;
+  const colorStats = {
+    pool: 0, examined: 0, known: 0, matched: 0,
+    extractions: 0, budgetExhausted: false,
+  };
+  async function filterChunk(chunks) {
+    const chunkBuckets = adapters.map((_, idx) => chunks.get(idx) || []);
+    const bucketIndexByItem = new Map();
+    chunkBuckets.forEach((bucket, idx) =>
+      bucket.forEach((item) => bucketIndexByItem.set(item, idx)),
+    );
+    const pool = interleaveBuckets(chunkBuckets, null);
+    if (pool.length === 0) return;
+    // Stop classifying once the matched window (plus sentinel)
+    // is full — except in museum mode, where the cap is computed
+    // against photographic matches: stopping early because
+    // museum matches filled the limit would leave photographic
+    // candidates unclassified and cap against a false count.
+    const limit = museumMode
+      ? pool.length
+      : Math.max(1, matchedNeeded - matchedTotal);
+    const result = await filterPoolByToneColor(pool, {
+      tone,
+      color,
+      pageSize: limit,
+      env,
+      populateColor,
+      budgetMs: Math.max(0, deadlineMs - (Date.now() - startedAt)),
+      maxExtractions: Math.max(0, MAX_COLOR_EXTRACTIONS - extractionsUsed),
+      returnSentinel: true,
+    });
+    for (const item of result.items) {
+      matchedBuckets[bucketIndexByItem.get(item)].push(item);
+      matchedTotal += 1;
+    }
+    extractionsUsed += result.colorStats.extractions;
+    colorStats.pool += result.colorStats.pool;
+    colorStats.examined += result.colorStats.examined;
+    colorStats.known += result.colorStats.known;
+    colorStats.matched += result.colorStats.matched;
+    colorStats.extractions += result.colorStats.extractions;
+    if (result.colorStats.budgetExhausted) {
+      colorStats.budgetExhausted = true;
+      extractionPartial = true;
+      extractionBlocked = true;
+    }
+    if (
+      result.colorStats.extractionCapReached &&
+      result.colorStats.unexamined > 0
+    ) {
+      // Unexamined candidates sit inside the matched prefix;
+      // classifying deeper candidates first would skip them.
+      extractionPartial = true;
+      extractionBlocked = true;
+    }
+  }
+
+  const allIndices = adapters.map((_, idx) => idx);
+  let chunks = await fetchRound(
+    allIndices,
+    () => bucketTarget,
+    () => maxPagesPerProvider,
+    { straggler: true },
+  );
+
+  // Deepening: while filtering/relevance drops leave the window
+  // short (or a search empty) and some provider can still yield,
+  // probe deeper instead of returning a short/false-empty page.
+  for (let round = 0; round <= MAX_DEEPEN_ROUNDS; round += 1) {
+    if (filtering) await filterChunk(chunks);
+    if (round === MAX_DEEPEN_ROUNDS || deadlineCut) break;
+    if (Date.now() - startedAt >= providerBudgetMs) break;
+
+    let indices;
+    let targetFor;
+    if (filtering) {
+      if (extractionBlocked) break;
+      const preview = paginateBuckets(
+        matchedBuckets,
+        adapters.map((a) => a.name),
+        { page, pageSize, share: pageSize, seed: null, museumMode },
+      );
+      if (preview.items.length >= pageSize && matchedTotal >= matchedNeeded) {
+        break;
+      }
+      indices = allIndices.filter((idx) => canDeepen(states[idx]));
+      // Escalate chunk size: a low-yield filter may need several
+      // windows of candidates, and round trips are the cost.
+      targetFor = () => perProviderLimit * 2 ** round;
+    } else if (acceptItem) {
+      indices = allIndices.filter(
+        (idx) => canDeepen(states[idx]) && states[idx].bucket.length < bucketTarget,
+      );
+      targetFor = (idx) => bucketTarget - states[idx].bucket.length;
+    } else {
+      break;
+    }
+    if (indices.length === 0) break;
+    chunks = await fetchRound(
+      indices,
+      targetFor,
+      (idx) =>
+        Math.min(
+          adapters.length === 1 ? DEEPEN_PAGES_PER_ROUND : 3,
+          MAX_TOTAL_PROVIDER_PAGES - states[idx].pagesFetched,
+        ),
+    );
+  }
+
   const contract = providerContract(
     adapters.map((adapter) => adapter.name),
     providersFailed,
   );
-
   // `partial` keeps its deadline/backfill-cut meaning for
   // callers, but a failed provider also makes a short page
   // non-exhaustive: hasMore uses the effective value (index.js
   // likewise treats errors as partial in the response meta).
   const effectivePartial = partial || errors.length > 0;
-  const museumMode = mode === "popular" && provider === "all";
+  const anyProviderCanYield = states.some((state) => canDeepen(state));
 
   if (!filtering) {
-    const { items, hasMore } = paginateBuckets(buckets, bucketNames, {
-      page,
-      pageSize,
-      share: perProviderShare,
-      seed,
-      museumMode,
-    });
+    const { items, hasMore } = paginateBuckets(
+      states.map((state) => state.bucket),
+      adapters.map((a) => a.name),
+      { page, pageSize, share: perProviderShare, seed, museumMode },
+    );
     // Partial page: short does not mean exhausted — missing
     // providers/deeper windows may have more (All feed capped at
-    // 8 on-device with hasMore=false and no continuation).
+    // 8 on-device with hasMore=false and no continuation). A
+    // relevance search that hit the probing bounds with items in
+    // hand likewise continues rather than claiming exhaustion.
     return {
       items,
-      hasMore: hasMore || (effectivePartial && items.length > 0),
+      hasMore:
+        hasMore ||
+        (effectivePartial && items.length > 0) ||
+        (Boolean(acceptItem) && anyProviderCanYield && items.length > 0),
       errors,
       partial,
       ...contract,
     };
   }
-  // Filtered: slice each bucket to this page's candidate window
-  // (relevance was already applied while buckets filled), then
-  // cap museum candidates against the photographic candidates
-  // actually present.
-  let windowed = buckets.map((bucket) =>
-    bucket.slice(bucketSkip, bucketTarget),
+
+  // Filtered: cursor-paginate the tone-matched buckets. Share is
+  // a full page so whichever providers actually yield matches can
+  // fill the segment (rank order still interleaves them), the
+  // museum cap is computed against photographic matches that
+  // survived the tone filter, and surplus/deferred matches lead
+  // the next page instead of being discarded with the window.
+  const { items, hasMore } = paginateBuckets(
+    matchedBuckets,
+    adapters.map((a) => a.name),
+    { page, pageSize, share: pageSize, seed, museumMode },
   );
-  if (museumMode) {
-    const photographic = [];
-    const museum = [];
-    windowed.forEach((bucket, i) => {
-      (MUSEUM_PROVIDERS.has(bucketNames[i]) ? museum : photographic).push(bucket);
-    });
-    windowed = capMuseumWindow([...photographic, ...museum], [
-      ...bucketNames.filter((name) => !MUSEUM_PROVIDERS.has(name)),
-      ...bucketNames.filter((name) => MUSEUM_PROVIDERS.has(name)),
-    ]);
-  }
-  const pool = interleaveBuckets(windowed, seed);
-  const extractionBudgetMs = Math.max(
-    0,
-    deadlineMs - (Date.now() - startedAt),
-  );
-  const { items, hasMore, colorStats, partial: extractionPartial } =
-    await filterPoolByToneColor(pool, {
-      tone,
-      color,
-      pageSize,
-      env,
-      populateColor,
-      budgetMs: extractionBudgetMs,
-    });
   return {
     items,
-    hasMore: hasMore || ((effectivePartial || extractionPartial) && items.length > 0),
+    hasMore:
+      hasMore ||
+      ((effectivePartial || extractionPartial || anyProviderCanYield) &&
+        items.length > 0),
     errors,
     partial: partial || extractionPartial,
     colorStats,
@@ -829,6 +1022,7 @@ export async function getPhotographerWallpapers({
   const skip = pageSize * (page - 1);
   const askSize = Math.min(100, target * GATE_OVERFETCH_MULTIPLIER);
   const abort = new AbortController();
+  const startedAt = Date.now();
   let timedOut = false;
   // These timers must stay ref'd: with unref() the event loop
   // can empty while only the deadline promise is pending, and
@@ -841,79 +1035,110 @@ export async function getPhotographerWallpapers({
     abort.abort();
   }, deadlineMs);
 
-  let bucketResult = null;
-  let failure = null;
+  // Collect across deepening rounds, tracking progress as it
+  // happens: on deadline (or the grace race against an adapter
+  // that ignores the abort signal) items already collected are
+  // returned as a partial page, not dropped as a failure. Only
+  // a failure with nothing collected fails the provider.
+  const bucket = [];
+  const seenIds = new Set();
+  const errors = [];
+  const providersFailed = [];
+  let partial = false;
+  let nextPage = 1;
+  let pagesFetched = 0;
+  let exhausted = false;
+  let stopped = false;
+  const pushError = (message) => {
+    if (!errors.some((e) => e.provider === adapter.name && e.message === message)) {
+      errors.push({ provider: adapter.name, message });
+    }
+  };
   let graceTimer = null;
-  let resolveGrace;
-  const grace = new Promise((resolve) => {
-    resolveGrace = resolve;
-  });
   try {
-    // Real adapters settle promptly once aborted (their fetches
-    // carry the signal), returning backfill items already in
-    // hand. The grace race only guards an adapter that ignores
-    // the signal, so the route still answers near the deadline.
-    graceTimer = setTimeout(() => resolveGrace(null), deadlineMs + 1000);
-    bucketResult = await Promise.race([
-      fetchProviderBucketDetailed(adapter, {
-        mode: "photographer",
-        photographerId: id,
-        page: 1,
-        askSize,
-        target,
-        env,
-        signal: abort.signal,
-        maxPages: Math.min(15, MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST + (page - 1) * 2),
-      }),
-      grace,
-    ]);
-  } catch (error) {
-    failure = error;
+    for (let round = 0; round <= MAX_DEEPEN_ROUNDS; round += 1) {
+      if (bucket.length >= target || exhausted || stopped) break;
+      if (round > 0 && timedOut) break;
+      let progress = null;
+      let failure = null;
+      let result = null;
+      const grace = new Promise((resolve) => {
+        graceTimer = setTimeout(
+          () => resolve(null),
+          Math.max(0, deadlineMs + 1000 - (Date.now() - startedAt)),
+        );
+      });
+      try {
+        result = await Promise.race([
+          fetchProviderBucketDetailed(adapter, {
+            mode: "photographer",
+            photographerId: id,
+            page: nextPage,
+            askSize,
+            target: target - bucket.length,
+            env,
+            signal: abort.signal,
+            maxPages:
+              round === 0
+                ? Math.min(15, MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST + (page - 1) * 2)
+                : Math.min(
+                    DEEPEN_PAGES_PER_ROUND,
+                    MAX_TOTAL_PROVIDER_PAGES - pagesFetched,
+                  ),
+            seenIds,
+            onProgress: (snapshot) => {
+              progress = snapshot;
+            },
+          }),
+          grace,
+        ]);
+      } catch (error) {
+        failure = error;
+      } finally {
+        clearTimeout(graceTimer);
+      }
+      if (result) {
+        bucket.push(...result.items);
+        nextPage = result.nextPage;
+        pagesFetched += result.pagesFetched;
+        exhausted = result.exhausted;
+        if (result.warnings.length > 0) {
+          partial = true;
+          stopped = true;
+          result.warnings.forEach((w) => pushError(w.message));
+        } else if (timedOut && bucket.length < target) {
+          partial = true;
+          stopped = true;
+          pushError("Provider request timed out");
+        }
+      } else {
+        // Grace race won (adapter ignored the abort) or the
+        // fetch failed: keep collected items as partial.
+        partial = true;
+        stopped = true;
+        if (progress?.items?.length > 0) bucket.push(...progress.items);
+        progress?.warnings?.forEach((w) => pushError(w.message));
+        logProviderError(
+          adapter.name,
+          failure ||
+            new Error(`${adapter.name} API error: cut by aggregation deadline`),
+        );
+        if (bucket.length === 0) providersFailed.push(adapter.name);
+        pushError(
+          timedOut ? "Provider request timed out" : "Provider request failed",
+        );
+      }
+      if (pagesFetched >= MAX_TOTAL_PROVIDER_PAGES) break;
+    }
   } finally {
     clearTimeout(timer);
     clearTimeout(graceTimer);
   }
 
-  const errors = [];
-  const providersFailed = [];
-  let partial = false;
-  let bucket = bucketResult?.items || [];
-  if (failure || bucketResult === null) {
-    partial = true;
-    logProviderError(
-      adapter.name,
-      failure ||
-        new Error(
-          `${adapter.name} API error: cut by aggregation deadline`,
-        ),
-    );
-    providersFailed.push(adapter.name);
-    errors.push({
-      provider: adapter.name,
-      message: timedOut
-        ? "Provider request timed out"
-        : "Provider request failed",
-    });
-    bucket = [];
-  } else {
-    // Backfill failure/deadline cut after items were collected:
-    // partial page with a warning, not a failed provider.
-    if (bucketResult.warnings.length > 0) {
-      partial = true;
-      errors.push(...bucketResult.warnings);
-    } else if (timedOut && bucket.length < target) {
-      // Deadline cut a backfill page; what is in hand is real
-      // but the page may be short.
-      partial = true;
-      errors.push({
-        provider: adapter.name,
-        message: "Provider request timed out",
-      });
-    }
-  }
-
   const items = bucket.slice(skip, skip + pageSize);
-  const hasMore = bucket.length > skip + pageSize;
+  const hasMore =
+    bucket.length > skip + pageSize ||
+    (partial && items.length > 0);
 
   // Identity metadata from the payload: for api support the
   // provider filter guarantees these are the photographer's, so

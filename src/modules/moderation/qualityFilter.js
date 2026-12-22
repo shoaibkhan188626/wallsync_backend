@@ -8,7 +8,7 @@ import {
 // Keyword -> app category. Matching is word-boundary based, so
 // "mountain landscape" classifies as nature but "season" does not
 // match "sea" and "card" does not match "car".
-const CATEGORY_KEYWORDS = {
+export const CATEGORY_KEYWORDS = {
   nature: ["nature", "mountain", "forest", "landscape", "ocean", "sea", "beach", "sunset", "sunrise", "sky", "cloud", "lake", "river", "waterfall", "flower", "tree", "desert", "snow", "aurora", "valley", "island"],
   architecture: ["architecture", "building", "city", "urban", "bridge", "tower", "castle", "temple", "church", "mosque", "street", "skyline", "interior"],
   space: ["space", "nebula", "galaxy", "star", "planet", "moon", "astronomy", "nasa", "cosmos", "milky way", "earth from", "telescope", "rocket"],

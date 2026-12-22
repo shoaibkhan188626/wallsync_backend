@@ -269,7 +269,7 @@ app.get("/v1/discover", async (c) => {
   }
   const { page, pageSize, provider, category, seed, tone, color } = params;
   const cacheKey =
-    `v2:discover:${provider}:${category}:p${page}:s${pageSize}` +
+    `v3:discover:${provider}:${category}:p${page}:s${pageSize}` +
     (seed ? `:seed:${seed}` : "") +
     toneColorKey(params);
   return cachedFeed(c, {
@@ -310,7 +310,7 @@ app.get("/v1/search", async (c) => {
     );
   }
   const cacheKey =
-    `v2:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
+    `v3:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
     toneColorKey(params);
   return cachedFeed(c, {
     cacheKey,
@@ -390,7 +390,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
     );
 
   const cacheKey =
-    `v2:photographer:${provider}:${encodeURIComponent(id)}` +
+    `v3:photographer:${provider}:${encodeURIComponent(id)}` +
     `:p${page}:s${pageSize}`;
   return cachedFeed(c, {
     cacheKey,

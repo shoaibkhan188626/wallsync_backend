@@ -31,7 +31,16 @@ is a `providerWarnings` partial, not a failed provider) and
 from a total provider outage. Consecutive pages are cursor-
 paginated over buckets fetched from the first provider page, so
 load-more neither repeats nor skips items while provider order is
-stable. Errors: `{ ok: false, error: { code, message } }`.
+stable — including tone/colour-filtered and relevance-filtered
+pages, which cursor-paginate over the matched items and probe
+deeper provider pages to fill the window (or before returning an
+empty search) instead of discarding surplus matches. Search
+relevance is judged by the backend, including multilingual query
+tokens and app-category matching; the museum-provider cap in the
+popular All feed is a share of the assembled page and, on filtered
+requests, is applied after the tone/colour filter. Items already
+collected when the aggregation deadline cuts a provider are
+returned as a partial page, not dropped. Errors: `{ ok: false, error: { code, message } }`.
 
 `provider` selects a single provider (`all` = every configured
 provider) and composes with `category`/`seed`/`tone`/`color`; it is
@@ -73,7 +82,8 @@ Tone/colour filters: absent `tone` (or `tone=all`) and absent `color`
 mean unfiltered. When either filter is active the backend overfetches
 a 4x provider pool, lazily extracts each candidate's real colour, and
 returns only matches (tone AND color); unknown colours are excluded
-and a rare colour honestly returns a short page with `hasMore: false`.
+and a rare colour probes deeper provider pages to fill the page
+before honestly returning a short one.
 `metadata.dominantColor` is either provider-supplied (Unsplash
 `color`) or extracted server-side as the mean colour of a small
 provider thumbnail (JPEG via jpeg-js, PNG via DecompressionStream;

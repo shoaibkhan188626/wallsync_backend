@@ -158,13 +158,13 @@ test("routes: provider is in the cache key and composes with filters", async () 
         allProvidersFailed: false,
       }),
     );
-  seedEntry("v2:discover:all:all:p1:s20", "all-feed");
-  seedEntry("v2:discover:artic:all:p1:s20", "artic-feed");
+  seedEntry("v3:discover:all:all:p1:s20", "all-feed");
+  seedEntry("v3:discover:artic:all:p1:s20", "artic-feed");
   seedEntry(
-    "v2:discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
+    "v3:discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
     "artic-nature-amoled",
   );
-  seedEntry("v2:search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
+  seedEntry("v3:search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
   const env = {
     CACHE: {
       get: async (key) => store.get(key) ?? null,

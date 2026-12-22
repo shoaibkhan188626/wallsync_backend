@@ -23,6 +23,8 @@ export {
   GATE_OVERFETCH_MULTIPLIER,
   MAX_PROVIDER_PAGES_PER_REQUEST,
   MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST,
+  MAX_DEEPEN_ROUNDS,
+  MAX_TOTAL_PROVIDER_PAGES,
   fetchProviderBucket,
   fetchProviderBucketDetailed,
   paginateBuckets,
