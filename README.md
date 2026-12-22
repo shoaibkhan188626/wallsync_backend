@@ -23,8 +23,15 @@ stale-while-revalidate=300` and a content `ETag` (304 on
 
 Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } }`.
 `hasMore` is true only when more items were in hand than the page
-returned; there is no invented `total`. Errors:
-`{ ok: false, error: { code, message } }`.
+returned; there is no invented `total`. Feed meta always carries
+the provider contract — `providersAttempted` and `providersFailed`
+(provider id arrays; a backfill failure after items were collected
+is a `providerWarnings` partial, not a failed provider) and
+`allProvidersFailed` — so clients can tell an honest empty result
+from a total provider outage. Consecutive pages are cursor-
+paginated over buckets fetched from the first provider page, so
+load-more neither repeats nor skips items while provider order is
+stable. Errors: `{ ok: false, error: { code, message } }`.
 
 `provider` selects a single provider (`all` = every configured
 provider) and composes with `category`/`seed`/`tone`/`color`; it is

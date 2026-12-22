@@ -49,7 +49,12 @@
  * @property {Wallpaper[]} items
  * @property {boolean} hasMore Honest: more items were in hand.
  * @property {{provider: string, message: string}[]} errors
- * @property {boolean} partial Deadline cut the page short.
+ * @property {boolean} partial Deadline/backfill cut the page short.
+ * @property {string[]} providersAttempted Provider ids attempted.
+ * @property {string[]} providersFailed Attempted ids that failed
+ *   outright (no bucket contributed; backfill warnings excluded).
+ * @property {boolean} allProvidersFailed Every attempted
+ *   provider failed — distinct from an honest empty result.
  */
 
 export {};

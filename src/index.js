@@ -111,7 +111,19 @@ app.use("/v1/*", async (c, next) => {
 
 app.get("/health", (c) => jsonSuccess(c, { status: "ok" }));
 
-function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = []) {
+// Provider outcome contract, always present in feed meta (and
+// mirrored in photographer data): attempted/failed provider ids
+// plus allProvidersFailed, so clients can tell an honest empty
+// result from a total provider outage.
+function providerMeta({ providersAttempted, providersFailed, allProvidersFailed }) {
+  return {
+    providersAttempted: providersAttempted || [],
+    providersFailed: providersFailed || [],
+    allProvidersFailed: Boolean(allProvidersFailed),
+  };
+}
+
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}) {
   const jobs = [
     setCachedJson(
       c.env,
@@ -125,6 +137,10 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
         // cached partial response must not lose them and look
         // like a complete empty result.
         ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
+        // The provider contract is part of the cached page too:
+        // a cached all-providers-failed page must not come back
+        // looking like an honest empty result.
+        ...providerMeta(contract),
       },
       // A partial page (aggregation deadline cut a provider or
       // colour extraction) or an empty page is cached only
@@ -143,13 +159,14 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
   );
 }
 
-function feedResponse(c, { items, hasMore, cached, page, pageSize, errors, partial }) {
+function feedResponse(c, { items, hasMore, cached, page, pageSize, errors, partial, ...contract }) {
   return jsonSuccess(c, items, {
     cached,
     page,
     pageSize,
     count: items.length,
     hasMore: Boolean(hasMore),
+    ...providerMeta(contract),
     // Present only when the aggregation deadline cut the page
     // short (slow provider dropped / extraction budget spent);
     // the items returned are real matches, just maybe fewer.
@@ -204,9 +221,11 @@ function toneColorKey({ tone, color }) {
 
 /**
  * Cache-then-load-then-store for feed routes. `loader` returns
- * {items, hasMore, errors, partial, extra?}; `respond` renders
- * the page. Cached pages keep their stored extras (e.g.
- * photographer identity) and report cached: true.
+ * {items, hasMore, errors, partial, providersAttempted,
+ * providersFailed, allProvidersFailed, extra?}; `respond`
+ * renders the page. Cached pages keep their stored extras
+ * (e.g. photographer identity) and provider contract, and
+ * report cached: true.
  */
 async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond }) {
   const cached = await getCachedJson(c.env, cacheKey);
@@ -220,9 +239,16 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond })
       pageSize,
     });
   }
-  const { items, hasMore, errors = [], partial, extra = {} } = await loader();
+  const {
+    items,
+    hasMore,
+    errors = [],
+    partial,
+    extra = {},
+    ...contract
+  } = await loader();
   const isPartial = Boolean(partial) || errors.length > 0;
-  cacheAndStore(c, cacheKey, items, hasMore, ttl, isPartial, extra, errors);
+  cacheAndStore(c, cacheKey, items, hasMore, ttl, isPartial, extra, errors, contract);
   return respond({
     items,
     hasMore,
@@ -231,6 +257,7 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond })
     cached: false,
     page,
     pageSize,
+    ...providerMeta(contract),
     ...extra,
   });
 }
@@ -242,7 +269,7 @@ app.get("/v1/discover", async (c) => {
   }
   const { page, pageSize, provider, category, seed, tone, color } = params;
   const cacheKey =
-    `discover:${provider}:${category}:p${page}:s${pageSize}` +
+    `v2:discover:${provider}:${category}:p${page}:s${pageSize}` +
     (seed ? `:seed:${seed}` : "") +
     toneColorKey(params);
   return cachedFeed(c, {
@@ -283,7 +310,7 @@ app.get("/v1/search", async (c) => {
     );
   }
   const cacheKey =
-    `search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
+    `v2:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
     toneColorKey(params);
   return cachedFeed(c, {
     cacheKey,
@@ -336,7 +363,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
   const { page, pageSize } = pagination;
   const id = String(c.req.param("id") || "").trim();
 
-  const respond = ({ items, hasMore, photographer, errors, partial, cached }) =>
+  const respond = ({ items, hasMore, photographer, errors, partial, cached, ...contract }) =>
     jsonSuccess(
       c,
       {
@@ -345,6 +372,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
         pageSize,
         hasMore: Boolean(hasMore),
         photographer,
+        ...providerMeta(contract),
         ...(partial ? { partial: true } : {}),
         ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
       },
@@ -355,13 +383,14 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
         count: items.length,
         hasMore: Boolean(hasMore),
         photographer,
+        ...providerMeta(contract),
         ...(partial ? { partial: true } : {}),
         ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
       },
     );
 
   const cacheKey =
-    `photographer:${provider}:${encodeURIComponent(id)}` +
+    `v2:photographer:${provider}:${encodeURIComponent(id)}` +
     `:p${page}:s${pageSize}`;
   return cachedFeed(c, {
     cacheKey,

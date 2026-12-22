@@ -56,9 +56,10 @@ test("backfill: single provider fills page despite 50% gate attrition", async ()
   assert.equal(items.length, 20);
   assert.equal(hasMore, true);
   assert.equal(partial, false);
-  // Tripled ask (63) on page 1 alone yields 32 survivors: no
-  // backfill round trip needed for the reported Unsplash case.
-  assert.deepEqual(adapter.calls, [{ page: 1, pageSize: 63 }]);
+  // Relevance-guarded search widens the ask (capped at 100);
+  // page 1 alone yields enough survivors, so no backfill round
+  // trip is needed for the reported Unsplash case.
+  assert.deepEqual(adapter.calls, [{ page: 1, pageSize: 100 }]);
 });
 
 test("backfill: short bucket fetches subsequent pages, deduped by id", async () => {
@@ -127,6 +128,9 @@ test("backfill: backfill-page failure keeps items already in hand", async () => 
     { mode: "search", query: "x", page: 1, askSize: 63, target: 21, env: {} },
   );
   assert.equal(bucket.length, 11);
+  assert.deepEqual(bucket.warnings, [
+    { provider: "stub", message: "Provider request failed" },
+  ]);
 });
 
 test("backfill: multi-provider interleave still fills and dedupes", async () => {
