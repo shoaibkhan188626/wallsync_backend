@@ -1,4 +1,13 @@
 import { interleaveBuckets, interleaveAndPaginate } from "./interleave.js";
+import { filterRelevantBuckets } from "./relevance.js";
+
+// Museum-collection providers: valuable, but their popular feeds
+// (portrait paintings, manuscripts, artefacts) dominated the All
+// feed on-device when photographic providers were slow/down.
+// In popular mode they are interleaved last and capped per page
+// whenever photographic providers contributed.
+export const MUSEUM_PROVIDERS = new Set(["artic", "smithsonian"]);
+export const MUSEUM_PAGE_SHARE = 0.25;
 import { seedPageOffset } from "./seed.js";
 import {
   filterPoolByToneColor,
@@ -305,6 +314,7 @@ export async function aggregateFromProviders({
   if (stragglerTimer) clearInterval(stragglerTimer);
 
   const buckets = [];
+  const bucketNames = [];
   const errors = [];
   let partial = false;
   if (settled === null) {
@@ -315,6 +325,7 @@ export async function aggregateFromProviders({
       const adapterName = adapters[idx].name;
       if (result.status === "fulfilled") {
         buckets.push(result.value);
+        bucketNames.push(adapterName);
       } else if (result.status === "rejected") {
         logProviderError(adapterName, result.reason);
         errors.push({ provider: adapterName, message: "Provider request failed" });
@@ -333,6 +344,7 @@ export async function aggregateFromProviders({
       const adapterName = adapters[idx].name;
       if (result.status === "fulfilled") {
         buckets.push(result.value);
+        bucketNames.push(adapterName);
       } else {
         // Log one concise line server-side; clients only learn
         // which provider failed.
@@ -344,7 +356,7 @@ export async function aggregateFromProviders({
 
   // Slice each bucket to this page's window; a bucket that could
   // not reach the window (fetch-depth cap) makes the page partial.
-  const windowed = buckets.map((bucket) => {
+  let windowed = buckets.map((bucket) => {
     if (bucket.length < bucketTarget && bucket.length > bucketSkip) {
       // Reached into the window but not through it: may be real
       // exhaustion, so not partial on its own.
@@ -352,9 +364,42 @@ export async function aggregateFromProviders({
     return bucket.slice(bucketSkip, bucketTarget);
   });
 
+  // `partial` keeps its deadline-cut meaning for callers, but a
+  // failed provider also makes a short page non-exhaustive:
+  // hasMore uses the effective value (index.js likewise treats
+  // errors as partial in the response meta).
+  const effectivePartial = partial || errors.length > 0;
+  // User search (not category-derived): drop zero-overlap fuzzy
+  // fallbacks so nonsense queries return an honest empty page.
+  if (mode === "search" && !categoryFromQuery && query) {
+    windowed = filterRelevantBuckets(windowed, query);
+  }
+  let museumTruncated = false;
+  if (mode === "popular" && provider === "all") {
+    const photographic = [];
+    const museum = [];
+    windowed.forEach((bucket, i) => {
+      (MUSEUM_PROVIDERS.has(bucketNames[i]) ? museum : photographic).push(bucket);
+    });
+    if (photographic.some((b) => b.length > 0) && museum.length > 0) {
+      const cap = Math.max(1, Math.ceil(pageSize * MUSEUM_PAGE_SHARE));
+      let kept = 0;
+      const cappedMuseum = museum.map((bucket) => {
+        const slice = bucket.slice(0, Math.max(0, cap - kept));
+        if (slice.length < bucket.length) museumTruncated = true;
+        kept += slice.length;
+        return slice;
+      });
+      windowed = [...photographic, ...cappedMuseum];
+    }
+  }
+
   if (!filtering) {
     const { items, hasMore } = interleaveAndPaginate(windowed, pageSize, seed);
-    return { items, hasMore, errors, partial };
+    // Partial page: short does not mean exhausted — missing
+    // providers/deeper windows may have more (All feed capped at
+    // 8 on-device with hasMore=false and no continuation).
+    return { items, hasMore: hasMore || museumTruncated || (effectivePartial && items.length > 0), errors, partial };
   }
   const pool = interleaveBuckets(windowed, seed);
   const extractionBudgetMs = Math.max(
@@ -372,7 +417,7 @@ export async function aggregateFromProviders({
     });
   return {
     items,
-    hasMore,
+    hasMore: hasMore || ((effectivePartial || extractionPartial) && items.length > 0),
     errors,
     partial: partial || extractionPartial,
     colorStats,
