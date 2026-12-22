@@ -37,6 +37,10 @@ source of truth.
 - `cache-partial.json` — repeat request served from cache with
   partial + warnings preserved, stored under the short TTL
   (recorded in the fixture's `cache` field).
+- `refresh.json` — `refresh=1` bypasses the page-cache read
+  and stores the fresh page under the same v6-namespaced key
+  (recorded in the fixture's `cache` field); the plain repeat
+  after it serves the refreshed page from cache.
 - `empty-budget.json` — colour-extraction budget spent with
   zero matches: empty `data`, `stopReason: "budget"`,
   `hasMore: true`, cursor advances append.

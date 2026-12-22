@@ -66,6 +66,24 @@ export function parseSeed(query) {
 }
 
 /**
+ * Optional refresh signal (WS43): refresh=1/true bypasses the
+ * page-cache read on discover/search/photographer so
+ * pull-to-refresh gets fresh provider data (the fresh page is
+ * still stored under the same key). refresh=0/false is an
+ * explicit no-refresh; absent is no-refresh. Anything else is
+ * a 400, never silently ignored, so a malformed client cannot
+ * believe it refreshed when it did not.
+ */
+export function parseRefresh(query) {
+  const raw = query("refresh");
+  if (raw === undefined) return { refresh: false };
+  const value = String(raw).toLowerCase();
+  if (value === "1" || value === "true") return { refresh: true };
+  if (value === "0" || value === "false") return { refresh: false };
+  return { error: 'refresh must be "1", "true", "0" or "false"' };
+}
+
+/**
  * Optional tone/color filters (Phase B). Absent tone means "all"
  * and absent color means no colour filter — both unfiltered, the
  * pre-Phase-B behaviour. Present values must be exact allowlist

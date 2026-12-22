@@ -979,7 +979,7 @@
     }
   ],
   "cache": {
-    "key": "v5:discover:artic:all:p1:s20",
+    "key": "v6:discover:artic:all:p1:s20",
     "ttlSeconds": 120
   }
 }

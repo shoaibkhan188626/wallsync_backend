@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
   CACHE_TTL_SECONDS,
+  PAGE_CACHE_NAMESPACE,
   SUPPORTED_PROVIDERS,
   WALLPAPER_CATEGORIES,
 } from "./shared/constants.js";
@@ -20,6 +21,7 @@ import { jsonSuccess, jsonError } from "./shared/response.js";
 import {
   parseCursor,
   parsePagination,
+  parseRefresh,
   parseFilters,
   parseSearchQuery,
   parseSeed,
@@ -267,7 +269,13 @@ function parseFeedParams(c, { seed = false, query = false } = {}) {
       },
     };
   }
-  const parsed = { ...pagination, ...filters, ...toneColor, ...parsedCursor };
+  const parsedRefresh = parseRefresh(get);
+  if (parsedRefresh.error) {
+    return { error: { code: "INVALID_REFRESH", message: parsedRefresh.error } };
+  }
+  const parsed = {
+    ...pagination, ...filters, ...toneColor, ...parsedCursor, ...parsedRefresh,
+  };
   if (seed) {
     const parsedSeed = parseSeed(get);
     if (parsedSeed.error) {
@@ -299,12 +307,16 @@ function toneColorKey({ tone, color }) {
  * (e.g. photographer identity) and provider contract, and
  * report cached: true.
  */
-async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, bypassCache = false }) {
+async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, bypassCacheRead = false, storeCache = true }) {
   // Page cache is opportunistic: a KV read failure is a miss
   // and the loader serves fresh provider data — never an
   // empty page or a restart. (Authoritative cursor state is
   // the strict read: its failure is a 503, see WS38.)
-  const cached = bypassCache ? null : await getCachedJson(c.env, cacheKey);
+  // Read-bypass and store are separate (WS43): a cursor page
+  // bypasses both (it is not the page-param page the key
+  // names), while refresh=1 bypasses only the read and still
+  // stores the fresh page under the same key.
+  const cached = bypassCacheRead ? null : await getCachedJson(c.env, cacheKey);
   if (cached && (cached.items || cached.photographer)) {
     return respond({
       ...cached,
@@ -360,7 +372,7 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, b
     (stopReason !== "exhausted" && items.length < pageSize);
   cacheAndStore(
     c, cacheKey, items, hasMore, ttl, isPartial,
-    { ...extra, ...continuation, pageSize }, errors, contract, !bypassCache,
+    { ...extra, ...continuation, pageSize }, errors, contract, storeCache,
     shortTtl,
   );
   return respond({
@@ -433,14 +445,15 @@ app.get("/v1/discover", async (c) => continuationRoute(c, async () => {
       ? cursorValidationError(c, params.error)
       : jsonError(c, params.error.code, params.error.message, 400);
   }
-  const { page, pageSize, provider, category, seed, tone, color, cursor } = params;
+  const { page, pageSize, provider, category, seed, tone, color, cursor, refresh } = params;
   const cacheKey =
-    `v5:discover:${provider}:${category}:p${page}:s${pageSize}` +
+    `${PAGE_CACHE_NAMESPACE}:discover:${provider}:${category}:p${page}:s${pageSize}` +
     (seed ? `:seed:${seed}` : "") +
     toneColorKey(params);
   return cachedFeed(c, {
     cacheKey,
-    bypassCache: Boolean(cursor),
+    bypassCacheRead: Boolean(cursor) || refresh,
+    storeCache: !cursor,
     ttl: CACHE_TTL_SECONDS.FEED,
     page,
     pageSize,
@@ -470,7 +483,7 @@ app.get("/v1/search", async (c) => continuationRoute(c, async () => {
       ? cursorValidationError(c, params.error)
       : jsonError(c, params.error.code, params.error.message, 400);
   }
-  const { page, pageSize, provider, category, tone, color, cursor, q: query } = params;
+  const { page, pageSize, provider, category, tone, color, cursor, refresh, q: query } = params;
   if (!query && category === "all") {
     return jsonError(
       c,
@@ -480,11 +493,12 @@ app.get("/v1/search", async (c) => continuationRoute(c, async () => {
     );
   }
   const cacheKey =
-    `v5:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
+    `${PAGE_CACHE_NAMESPACE}:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
     toneColorKey(params);
   return cachedFeed(c, {
     cacheKey,
-    bypassCache: Boolean(cursor),
+    bypassCacheRead: Boolean(cursor) || refresh,
+    storeCache: !cursor,
     ttl: CACHE_TTL_SECONDS.SEARCH,
     page,
     pageSize,
@@ -541,6 +555,11 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
     });
   }
   const { cursor } = parsedCursor;
+  const parsedRefresh = parseRefresh((k) => c.req.query(k));
+  if (parsedRefresh.error) {
+    return jsonError(c, "INVALID_REFRESH", parsedRefresh.error, 400);
+  }
+  const { refresh } = parsedRefresh;
   const id = String(c.req.param("id") || "").trim();
 
   const respond = ({ items, hasMore, photographer, errors, partial, cached, nextCursor = null, stopReason = null, page: resultPage, ...contract }) =>
@@ -574,11 +593,12 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
     );
 
   const cacheKey =
-    `v5:photographer:${provider}:${encodeURIComponent(id)}` +
+    `${PAGE_CACHE_NAMESPACE}:photographer:${provider}:${encodeURIComponent(id)}` +
     `:p${page}:s${pageSize}`;
   return cachedFeed(c, {
     cacheKey,
-    bypassCache: Boolean(cursor),
+    bypassCacheRead: Boolean(cursor) || refresh,
+    storeCache: !cursor,
     ttl: CACHE_TTL_SECONDS.FEED,
     page,
     pageSize,

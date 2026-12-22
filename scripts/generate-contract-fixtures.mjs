@@ -175,6 +175,38 @@ export async function generateContractFixtures() {
       );
     }
 
+    // Refresh (WS43) + cache namespace (WS41): first request
+    // stores the page under the v6 key; refresh=1 bypasses
+    // that cached page (provider payload has moved on) and
+    // stores the fresh page under the same key, so the plain
+    // repeat after it is served the refreshed page from cache.
+    {
+      const kv = fakeKv();
+      const { ctx, flush } = recordingCtx();
+      let providerPage = 1;
+      globalThis.fetch = async () => jsonResponse(articPage(providerPage));
+      const pathname = "/v1/discover?provider=artic&pageSize=6";
+      const first = await request(pathname, kv.env, ctx);
+      await flush();
+      providerPage = 9;
+      const refreshPath = `${pathname}&refresh=1`;
+      const refreshed = await request(refreshPath, kv.env, ctx);
+      await flush();
+      globalThis.fetch = async () => {
+        throw new Error("post-refresh repeat must be served from cache");
+      };
+      const repeat = await request(pathname, kv.env, ctx);
+      await flush();
+      const feedPut = kv.puts.find((put) => put.key.includes(":discover:"));
+      fixtures.refresh = fixture(
+        "refresh",
+        "refresh=1 bypasses the page-cache read (fresh provider items, meta.cached:false despite a cached page) and stores the fresh page under the same v6-namespaced key recorded here, so the following plain request is meta.cached:true with the refreshed items.",
+        [pathname, refreshPath, pathname],
+        [first, refreshed, repeat],
+        { cache: { key: feedPut?.key ?? null, ttlSeconds: feedPut?.ttlSeconds ?? null } },
+      );
+    }
+
     // Empty budget: every candidate's real extracted colour is
     // light, the 24-extraction budget is spent with zero
     // matches — empty page that still advances via cursor.

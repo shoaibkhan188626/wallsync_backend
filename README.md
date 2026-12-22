@@ -10,9 +10,9 @@ licence-checked feed for the WallSync app.
 | Route | Notes |
 |---|---|
 | `GET /health` | `{ status: "ok" }` |
-| `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=&cursor=` | Popular feed, or category feed |
-| `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=&cursor=` | Search; `q` or category required |
-| `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=&cursor=` | One photographer's works (see below) |
+| `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=&cursor=&refresh=` | Popular feed, or category feed |
+| `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=&cursor=&refresh=` | Search; `q` or category required |
+| `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=&cursor=&refresh=` | One photographer's works (see below) |
 | `GET /v1/config` | Client contract: providers, categories, tones, colours, limits |
 | `GET /v1/wallpapers/:provider/:id` | One catalogued wallpaper by external id (404 if never seen) |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
@@ -90,7 +90,15 @@ overwrites a complete cached page for the same key (a
 complete result always upgrades a cached partial). A
 page-cache KV read failure falls through to fresh provider
 data (never an empty page); only authoritative cursor-state
-reads fail as the 503 above.
+reads fail as the 503 above. Page-cache keys are namespaced
+`v6:` (`PAGE_CACHE_NAMESPACE`, one constant — bump it to
+invalidate every cached feed page). `refresh=1` (or
+`refresh=true`) on discover/search/photographer bypasses the
+page-cache read for pull-to-refresh and still stores the
+fresh page under the same key; `refresh=0`/`false` is an
+explicit no-refresh and any other value is a 400
+`INVALID_REFRESH`. Cursor requests bypass both read and
+store, as before.
 Cross-repo contract fixtures generated from these handlers
 live in `test/fixtures/contract/` (`npm run
 fixtures:contract`); copy them to the app repo's

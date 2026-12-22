@@ -471,7 +471,7 @@ test("cache: legacy all-failed entry stored as partial is served non-partial", a
   const kv = fakeKv();
   const { ctx } = recordingCtx();
   kv.store.set(
-    "v5:discover:artic:all:p1:s20",
+    "v6:discover:artic:all:p1:s20",
     JSON.stringify({
       items: [],
       hasMore: false,

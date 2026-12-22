@@ -400,7 +400,7 @@ test("cache partial: short TTL, warnings preserved, not served complete", async 
 test("cache: degraded result never downgrades a complete cached page", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v5:discover:artic:all:p1:s20";
+  const key = "v6:discover:artic:all:p1:s20";
   const complete = {
     items: [{ id: "artic_complete" }],
     hasMore: true,
@@ -442,7 +442,7 @@ test("cache: degraded result never downgrades a complete cached page", async () 
 test("cache: complete result upgrades a cached partial entry", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v5:discover:artic:all:p1:s6";
+  const key = "v6:discover:artic:all:p1:s6";
   const partialEntry = {
     items: [{ id: "artic_partial" }],
     hasMore: true,
