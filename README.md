@@ -126,11 +126,19 @@ stragglers are cut early (~2.5s unfiltered, ~1.5s filtered) and
 resume via the cursor on the next page. Complete cached pages
 stale-while-revalidate (feed fresh 900s + stale 3600s, search
 600s + 1800s; `meta.stale: true` while one coalesced background
-refresh runs; degraded pages never stale-serve), and concurrent
+refresh runs; degraded pages never stale-serve; a failed or
+degraded background refresh backs that key off for 20s while the
+stale page keeps serving; legacy timestamp-less cache entries
+expire and are replaced instead of serving fresh indefinitely;
+a degraded background store never downgrades a newer or complete
+page in the isolate cache or KV), and concurrent
 identical cache misses share one aggregation. Provider fetches
 retry once on 5xx and on a short-Retry-After 429 only, never on
 timeout; a longer 429 starts an isolate-local provider cooldown
-(fail fast as a partial page) instead of retrying into the limit. NASA items serve the payload's canonical
+(fail fast as a partial page) instead of retrying into the limit —
+a concurrent in-flight success does not cancel an active
+cooldown, and a shorter concurrent cooldown never overwrites a
+longer one. NASA items serve the payload's canonical
 (~orig) rendition as `originalUrl`/`downloadUrl` and ~medium as
 `previewUrl`.
 

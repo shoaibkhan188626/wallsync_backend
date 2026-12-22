@@ -173,6 +173,13 @@ function derivePartial({ partial, errors = [], items = [], allProvidersFailed = 
 const isolatePageCaches = new WeakMap();
 const inflightFeedLoads = new WeakMap();
 const ISOLATE_PAGE_CACHE_MAX = 128;
+// WS50: after a failed/degraded SWR background refresh, wait
+// this long before revalidating the same key again, so a
+// provider outage does not turn every stale serve into a new
+// background aggregation. Stale pages keep serving meanwhile.
+export const SWR_REFRESH_FAILURE_BACKOFF_MS = 20_000;
+const swrRefreshBackoffs = new WeakMap();
+const SWR_BACKOFF_MAX = 256;
 
 function scopedMap(root, c) {
   const scope =
@@ -198,11 +205,15 @@ function isCompleteCachedPage(entry) {
 // fresh: serve. stale: complete page past its fresh TTL but
 // inside the SWR window — serve instantly, revalidate in the
 // background. expired: foreground load. Entries stored before
-// timestamps existed are treated as fresh (their KV TTL still
-// bounds them). Degraded entries never stale-serve.
+// timestamps existed (WS48) are expired, never fresh: their
+// age is unknown, and treating them as fresh let them be
+// promoted into the isolate cache with no expiry at all, so
+// they served indefinitely past their KV TTL. A foreground
+// load replaces them with a timestamped entry. Degraded
+// entries never stale-serve.
 function cachedPageState(entry, now = Date.now()) {
   if (!entry || !(entry.items || entry.photographer)) return "miss";
-  if (!Number.isFinite(entry.cacheFreshUntil)) return "fresh";
+  if (!Number.isFinite(entry.cacheFreshUntil)) return "expired";
   if (now < entry.cacheFreshUntil) return "fresh";
   if (
     isCompleteCachedPage(entry) &&
@@ -214,14 +225,73 @@ function cachedPageState(entry, now = Date.now()) {
   return "expired";
 }
 
+function entryStoredAt(entry) {
+  return Number.isFinite(entry?.cacheStoredAt)
+    ? entry.cacheStoredAt
+    : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * WS51 downgrade guard, shared by the isolate cache and KV:
+ * keep `existing` over `incoming` when replacing it would
+ * downgrade the cached page —
+ *  - a degraded incoming page never replaces a complete
+ *    existing page, whatever their ages;
+ *  - otherwise a strictly newer existing page wins over an
+ *    older incoming one finishing late.
+ * A complete incoming page still upgrades a degraded
+ * existing page even when the degraded one is newer.
+ */
+function shouldKeepExistingPage(existing, incoming) {
+  if (!existing || !incoming || existing === incoming) return false;
+  const existingComplete = isCompleteCachedPage(existing);
+  const incomingComplete = isCompleteCachedPage(incoming);
+  if (incomingComplete && !existingComplete) return false;
+  if (existingComplete && !incomingComplete) return true;
+  return entryStoredAt(existing) > entryStoredAt(incoming);
+}
+
 function rememberIsolatePage(c, cacheKey, entry) {
   const map = scopedMap(isolatePageCaches, c);
   if (!map || !entry) return;
+  // WS48: never promote a timestamp-less legacy entry into
+  // the isolate cache — it would have no expiry there.
+  if (!Number.isFinite(entry.cacheFreshUntil)) return;
+  // WS51: never downgrade a newer/complete isolate entry.
+  if (shouldKeepExistingPage(map.get(cacheKey), entry)) return;
   map.delete(cacheKey);
   map.set(cacheKey, entry);
   while (map.size > ISOLATE_PAGE_CACHE_MAX) {
     map.delete(map.keys().next().value);
   }
+}
+
+function swrBackoffActive(c, cacheKey, now = Date.now()) {
+  const map = scopedMap(swrRefreshBackoffs, c);
+  if (!map) return false;
+  const until = map.get(cacheKey) || 0;
+  if (until <= now) {
+    map.delete(cacheKey);
+    return false;
+  }
+  return true;
+}
+
+function noteSwrRefreshFailure(c, cacheKey, now = Date.now()) {
+  const map = scopedMap(swrRefreshBackoffs, c);
+  if (!map) return;
+  for (const [key, until] of map) {
+    if (until <= now) map.delete(key);
+  }
+  map.delete(cacheKey);
+  map.set(cacheKey, now + SWR_REFRESH_FAILURE_BACKOFF_MS);
+  while (map.size > SWR_BACKOFF_MAX) {
+    map.delete(map.keys().next().value);
+  }
+}
+
+function clearSwrRefreshBackoff(c, cacheKey) {
+  scopedMap(swrRefreshBackoffs, c)?.delete(cacheKey);
 }
 
 function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}, storeCache = true, shortTtl = false, staleSeconds = 0) {
@@ -263,22 +333,41 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
   };
   if (storeCache && !degraded) rememberIsolatePage(c, cacheKey, entry);
   const store = async () => {
+    // WS51: check the isolate cache as well as KV. The store
+    // runs in the background, so a newer/complete page may
+    // land in this isolate after this load finished, while KV
+    // (eventually consistent) may not show it yet — a KV-only
+    // check would let this write downgrade both copies. The
+    // isolate check therefore runs again after the async KV
+    // read below, immediately before the write.
     if (degraded) {
       // Strict read: if the existing entry cannot be read we
       // cannot prove overwriting is safe, so the background
       // store fails closed (logged by the waitUntil catch)
       // instead of downgrading a possibly-complete page.
+      // Timestamp comparison included (WS51): a newer KV
+      // entry wins over this older degraded one, and a
+      // complete KV entry wins at any age. Promoting it back
+      // into the isolate cache is itself guarded, so an older
+      // KV page cannot downgrade a newer isolate page.
       const existing = await getCachedJsonStrict(c.env, cacheKey);
-      const existingComplete =
-        existing?.items?.length > 0 &&
-        existing.partial !== true &&
-        !existing.allProvidersFailed &&
-        !(existing.providerWarnings?.length > 0);
-      if (existingComplete) {
+      if (shouldKeepExistingPage(existing, entry)) {
+        rememberIsolatePage(c, cacheKey, existing);
+        return;
+      }
+    } else {
+      // A complete page finishing late must not overwrite a
+      // newer complete page already in KV. Best-effort read:
+      // a KV read failure must not block storing a complete
+      // page (the isolate re-check below still runs).
+      const existing = await getCachedJson(c.env, cacheKey);
+      if (shouldKeepExistingPage(existing, entry)) {
         rememberIsolatePage(c, cacheKey, existing);
         return;
       }
     }
+    const isolateEntry = scopedMap(isolatePageCaches, c)?.get(cacheKey);
+    if (shouldKeepExistingPage(isolateEntry, entry)) return;
     await setCachedJson(
       c.env,
       cacheKey,
@@ -470,16 +559,40 @@ async function cachedFeed(c, { cacheKey, ttl, staleSeconds = 0, page, pageSize, 
       }
     }
     if (state === "fresh" || state === "stale") {
-      if (state === "stale") {
+      if (state === "stale" && !swrBackoffActive(c, cacheKey)) {
         // SWR: serve the complete stale page now; exactly one
         // coalesced background load revalidates it. A degraded
         // refresh never downgrades it (cacheAndStore guard).
+        // WS50: a failed or degraded refresh backs this key
+        // off for SWR_REFRESH_FAILURE_BACKOFF_MS — the stale
+        // page keeps serving, but repeated requests do not
+        // each spawn another background aggregation into a
+        // provider outage. Aggregation reports most failures
+        // as a degraded result rather than throwing, so both
+        // outcomes count.
         c.executionCtx?.waitUntil(
-          loadAndStore().catch((error) =>
-            console.error(
-              `[wallsync-api] [${c.get("requestId")}] background revalidate failed:`,
-              error,
-            ),
+          loadAndStore().then(
+            (result) => {
+              const degradedRefresh =
+                result.partial ||
+                result.allProvidersFailed ||
+                !result.items?.length ||
+                result.errors?.length > 0 ||
+                (result.stopReason !== "exhausted" &&
+                  result.items.length < pageSize);
+              if (degradedRefresh) {
+                noteSwrRefreshFailure(c, cacheKey);
+              } else {
+                clearSwrRefreshBackoff(c, cacheKey);
+              }
+            },
+            (error) => {
+              noteSwrRefreshFailure(c, cacheKey);
+              console.error(
+                `[wallsync-api] [${c.get("requestId")}] background revalidate failed:`,
+                error,
+              );
+            },
           ),
         );
       }

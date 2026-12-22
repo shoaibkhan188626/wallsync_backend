@@ -156,6 +156,11 @@ test("routes: provider is in the cache key and composes with filters", async () 
         providersAttempted: ["artic"],
         providersFailed: [],
         allProvidersFailed: false,
+        // Current-format entry (WS48: timestamp-less legacy
+        // entries expire instead of serving fresh).
+        cacheStoredAt: Date.now(),
+        cacheFreshUntil: Date.now() + 900_000,
+        cacheStaleUntil: Date.now() + 4_500_000,
       }),
     );
   seedEntry("v6:discover:all:all:p1:s20", "all-feed");

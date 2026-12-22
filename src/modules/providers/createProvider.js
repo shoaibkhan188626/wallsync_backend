@@ -103,7 +103,12 @@ export async function fetchJson(
     }
 
     if (response.ok) {
-      providerCooldowns.delete(provider);
+      // WS49: a success that was already in flight when a
+      // concurrent call earned a 429 must not cancel the
+      // cooldown that 429 just started. Only an expired
+      // cooldown is cleared (providerCooldownRemainingMs
+      // deletes it); an active one is preserved.
+      providerCooldownRemainingMs(provider);
       return response.json();
     }
 
@@ -127,7 +132,14 @@ export async function fetchJson(
         Math.max(retryAfterMs ?? DEFAULT_COOLDOWN_MS, 1000),
         MAX_COOLDOWN_MS,
       );
-      providerCooldowns.set(provider, Date.now() + cooldownMs);
+      // WS49: concurrent in-flight 429s can finish out of
+      // order — a shorter cooldown must never overwrite a
+      // longer active one. Extend to the maximum.
+      const until = Date.now() + cooldownMs;
+      providerCooldowns.set(
+        provider,
+        Math.max(providerCooldowns.get(provider) || 0, until),
+      );
       lastError.code = "PROVIDER_COOLDOWN";
       throw lastError;
     }
