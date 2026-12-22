@@ -8,6 +8,8 @@ const STOPWORDS = new Set([
   "the", "a", "an", "of", "and", "or", "in", "on", "at", "with",
   "wallpaper", "wallpapers", "photo", "photos", "photography",
   "image", "images", "picture", "pictures", "hd", "4k",
+  "subject", "subjects", "thing", "things", "stuff", "misc",
+  "various", "unknown", "nonexistent", "random",
 ]);
 
 export function queryTokens(query) {
