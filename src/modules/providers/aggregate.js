@@ -29,12 +29,21 @@ import {
 } from "../color/dominantColor.js";
 import { normalizeHexColor } from "../color/colorMath.js";
 import {
+  CURSOR_STATE_TTL_SECONDS,
   cursorFingerprint,
   decodeCursor,
   encodeCursor,
+  encodeTokenCursor,
   hashString,
+  InvalidCursorError,
   MAX_CURSOR_LENGTH,
+  parseTokenCursor,
+  validateCursorState,
 } from "./cursor.js";
+import {
+  getCachedJson,
+  setCachedJson,
+} from "../../infrastructure/cache/kvCache.js";
 import { getActiveAdapters, getProviderAdapter, isProviderConfigured } from "./adapters.js";
 
 // Latency budget (live testing 2026-12-15): the app times requests
@@ -495,9 +504,30 @@ export function paginateBuckets(
 //   budget      — the remote colour-extraction budget (24) was
 //                 spent with candidates still unexamined;
 //                 partial page, cursor resumes classification.
+//   cursor-too-large — continuation state exceeded the wire
+//                 limit and server-side token storage was
+//                 unavailable; partial, hasMore false, no
+//                 cursor (explicit, never silent truncation).
+//                 With KV bound, oversized state instead rides
+//                 a short server-side token cursor and the
+//                 stop reason stays deadline/budget/depth-limit.
+// Deadline/budget pages always carry a cursor when not
+// exhausted — including empty ones — so append advances to
+// the next segment instead of sticking on a page with no
+// continuation.
 // ---------------------------------------------------------------------------
 
-export const STOP_REASONS = ["exhausted", "depth-limit", "deadline", "budget"];
+export const STOP_REASONS = [
+  "exhausted",
+  "depth-limit",
+  "deadline",
+  "budget",
+  // Continuation state exceeded the wire limit and the
+  // server-side token fallback was unavailable (no KV):
+  // explicit terminal stop, never a silently truncated feed
+  // masquerading as depth-limit/exhausted.
+  "cursor-too-large",
+];
 // Provider pages probed per provider per segment before the
 // depth-limit stop. Search relevance / low tone yield may need
 // many pages of rejects before real matches (WS21); the cursor
@@ -1219,16 +1249,28 @@ async function runSegment(ctx, segment) {
     stopReason = "depth-limit";
     if (depthBlocked) progressMade = progressMade || items.length > 0;
   }
+  // Deadline/budget stops are resumable by definition: even
+  // an empty page (every provider cut before answering, or
+  // the colour budget spent with zero matches) must advance
+  // via a cursor, or append clients stick forever re-asking
+  // for the same segment. The cursor retries the same
+  // provider pages under the next segment number.
   const hasMore =
     stopReason !== "exhausted" &&
-    (deferredRemain || remaining > 0 || items.length > 0 || progressMade);
-  const partial =
+    (deferredRemain ||
+      remaining > 0 ||
+      items.length > 0 ||
+      progressMade ||
+      stopReason === "deadline" ||
+      stopReason === "budget");
+  let partial =
     deadlineCut ||
     budgetBlocked ||
     missingDeferred ||
     providerWarningPartial;
 
   let nextCursor = null;
+  let finalStopReason = stopReason;
   if (hasMore) {
     const state = {
       fp: ctx.fingerprint,
@@ -1237,20 +1279,17 @@ async function runSegment(ctx, segment) {
       seen: [...ctx.seenHashes].slice(-1000),
       providers: states.map(serializeProviderState),
     };
-    nextCursor = encodeCursor(state);
-    if (nextCursor.length > MAX_CURSOR_LENGTH) {
-      // Shed seen hashes first (cross-provider dedupe degrades
-      // gracefully); deferred queues and consumed offsets are
-      // never shed — losing them would skip/duplicate items.
-      state.seen = [];
-      nextCursor = encodeCursor(state);
-    }
-    if (nextCursor.length > MAX_CURSOR_LENGTH) {
+    nextCursor = await mintCursor(ctx.env, state);
+    if (nextCursor === null) {
+      // State too large for the wire and no server-side store:
+      // say so explicitly instead of emitting an over-limit
+      // cursor or silently ending the feed.
+      finalStopReason = "cursor-too-large";
+      partial = true;
       logProviderError(
         "cursor",
-        new Error(`continuation cursor too large (${nextCursor.length} chars)`),
+        new Error("continuation state too large and token storage unavailable"),
       );
-      nextCursor = null;
     }
   }
 
@@ -1258,7 +1297,7 @@ async function runSegment(ctx, segment) {
     items: orderedItems,
     hasMore: hasMore && nextCursor !== null,
     nextCursor,
-    stopReason,
+    stopReason: finalStopReason,
     page: segment,
     errors,
     partial,
@@ -1268,6 +1307,65 @@ async function runSegment(ctx, segment) {
       providersFailed,
     ),
   };
+}
+
+const cursorStateKey = (token) => `v1:cursor:${token}`;
+
+/**
+ * Mint a wire cursor for a continuation state, never longer
+ * than MAX_CURSOR_LENGTH. Sheds seen hashes first
+ * (cross-provider dedupe degrades gracefully); deferred
+ * queues and consumed offsets are never shed — losing them
+ * would skip/duplicate items. Still too large: store the
+ * full state server-side (KV, CURSOR_STATE_TTL_SECONDS) and
+ * emit a short opaque token cursor. Returns null only when
+ * the state is too large AND storage is unavailable/failed,
+ * which callers surface as stopReason "cursor-too-large".
+ */
+async function mintCursor(env, state) {
+  let encoded = encodeCursor(state);
+  if (encoded.length <= MAX_CURSOR_LENGTH) return encoded;
+  encoded = encodeCursor({ ...state, seen: [] });
+  if (encoded.length <= MAX_CURSOR_LENGTH) return encoded;
+  const token = crypto.randomUUID().replace(/-/g, "");
+  const stored = await setCachedJson(
+    env,
+    cursorStateKey(token),
+    { v: 1, ...state },
+    CURSOR_STATE_TTL_SECONDS,
+  );
+  if (!stored) return null;
+  return encodeTokenCursor({
+    token,
+    fingerprint: state.fp,
+    seg: state.seg,
+  });
+}
+
+/**
+ * Resolve a client cursor to validated continuation state:
+ * self-contained cursors decode in place; token cursors load
+ * their state from server-side storage. Fingerprint is
+ * checked before any lookup, stored state is re-validated
+ * with the same caps, and a missing/expired token is a
+ * distinct CURSOR_EXPIRED 400 — never a silent restart.
+ */
+async function resolveCursorState(cursor, { fingerprint, env }) {
+  const tokenCursor = parseTokenCursor(cursor);
+  if (!tokenCursor) return decodeCursor(cursor, { fingerprint });
+  if (tokenCursor.fp !== fingerprint) {
+    throw new InvalidCursorError(
+      "cursor does not belong to this feed request",
+    );
+  }
+  const stored = await getCachedJson(env, cursorStateKey(tokenCursor.token));
+  if (!stored) {
+    throw new InvalidCursorError(
+      "cursor has expired; restart the feed",
+      "CURSOR_EXPIRED",
+    );
+  }
+  return validateCursorState(stored, { fingerprint });
 }
 
 function emptyResult({ page, stopReason, partial = false, errors = [], attempted = [], failed = [] }) {
@@ -1323,7 +1421,9 @@ export async function aggregateFromProviders({
   });
   // Validate the cursor before anything else: a malformed or
   // foreign cursor is a client error, never a silent restart.
-  const cursorState = cursor ? decodeCursor(cursor, { fingerprint }) : null;
+  const cursorState = cursor
+    ? await resolveCursorState(cursor, { fingerprint, env })
+    : null;
 
   if (adapters.length === 0) {
     const requested = provider && provider !== "all" ? getProviderAdapter(provider) : null;
@@ -1494,7 +1594,9 @@ export async function getPhotographerWallpapers({
     pageSize,
     photographerId: String(id),
   });
-  const cursorState = cursor ? decodeCursor(cursor, { fingerprint }) : null;
+  const cursorState = cursor
+    ? await resolveCursorState(cursor, { fingerprint, env })
+    : null;
   if (!adapter || support === "unsupported") {
     return {
       ...emptyResult({ page, stopReason: "exhausted" }),

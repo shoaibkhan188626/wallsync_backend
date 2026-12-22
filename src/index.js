@@ -7,7 +7,10 @@ import {
 } from "./shared/constants.js";
 import { TONES, COLOR_FILTERS } from "./modules/color/colorMath.js";
 import {
+  CURSOR_STATE_TTL_SECONDS,
   MAX_CURSOR_LENGTH,
+} from "./modules/providers/cursor.js";
+import {
   MAX_PAGE,
   MAX_QUERY_LENGTH,
   MAX_SEED_LENGTH,
@@ -99,6 +102,15 @@ app.use("/v1/*", async (c, next) => {
     /"timestamp":"[^"]*"/,
     '"timestamp":""',
   );
+  // A partial page is not a complete page: shared caches get
+  // only a brief lifetime for it, matching the short KV TTL,
+  // so a degraded result cannot stick as if complete.
+  if (body.includes('"partial":true')) {
+    c.header(
+      "Cache-Control",
+      "public, max-age=15, stale-while-revalidate=60",
+    );
+  }
   let hash = 0x811c9dc5;
   for (let i = 0; i < body.length; i += 1) {
     hash ^= body.charCodeAt(i);
@@ -126,8 +138,24 @@ function providerMeta({ providersAttempted, providersFailed, allProvidersFailed 
 }
 
 function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}, storeCache = true) {
-  const jobs = storeCache ? [
-    setCachedJson(
+  // Cache-partial semantics: a partial/short/empty page is
+  // cached only briefly (EMPTY TTL), with its warnings and
+  // partial flag preserved so it is never served as complete;
+  // and it never overwrites a complete cached page for the
+  // same key (concurrent misses can finish out of order — a
+  // slow degraded result must not downgrade a good page).
+  // A complete page always upgrades a cached partial.
+  const degraded = partial || items.length === 0;
+  const store = async () => {
+    if (degraded) {
+      const existing = await getCachedJson(c.env, cacheKey);
+      const existingComplete =
+        existing?.items?.length > 0 &&
+        !existing.partial &&
+        !(existing.providerWarnings?.length > 0);
+      if (existingComplete) return;
+    }
+    await setCachedJson(
       c.env,
       cacheKey,
       {
@@ -144,13 +172,10 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
         // looking like an honest empty result.
         ...providerMeta(contract),
       },
-      // A partial page (aggregation deadline cut a provider or
-      // colour extraction) or an empty page is cached only
-      // briefly, so a degraded result does not stick for the
-      // full feed TTL while providers recover / colours warm.
       items.length > 0 && !partial ? ttlSeconds : CACHE_TTL_SECONDS.EMPTY,
-    ),
-  ] : [];
+    );
+  };
+  const jobs = storeCache ? [store()] : [];
   if (items.length > 0) {
     jobs.push(upsertWallpapers(c.env, items));
   }
@@ -201,7 +226,12 @@ function parseFeedParams(c, { seed = false, query = false } = {}) {
   }
   const parsedCursor = parseCursor(get);
   if (parsedCursor.error) {
-    return { error: { code: "INVALID_CURSOR", message: parsedCursor.error } };
+    return {
+      error: {
+        code: parsedCursor.code || "INVALID_CURSOR",
+        message: parsedCursor.error,
+      },
+    };
   }
   const parsed = { ...pagination, ...filters, ...toneColor, ...parsedCursor };
   if (seed) {
@@ -241,7 +271,11 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, b
     return respond({
       ...cached,
       errors: cached.providerWarnings || [],
-      partial: Boolean(cached.partial),
+      // Warnings imply partial even for entries stored before
+      // the flag was recorded: never serve them as complete.
+      partial:
+        Boolean(cached.partial) ||
+        (cached.providerWarnings?.length ?? 0) > 0,
       cached: true,
       page: cached.page ?? page,
       pageSize,
@@ -271,7 +305,7 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, b
     isPartial || (stopReason !== "exhausted" && items.length < pageSize);
   cacheAndStore(
     c, cacheKey, items, hasMore, ttl, cachePartial,
-    { ...extra, ...continuation }, errors, contract, !bypassCache,
+    { ...extra, ...continuation, pageSize }, errors, contract, !bypassCache,
   );
   return respond({
     items,
@@ -293,8 +327,12 @@ async function continuationRoute(c, handler) {
   try {
     return await handler();
   } catch (error) {
-    if (error?.code === "INVALID_CURSOR") {
-      return jsonError(c, "INVALID_CURSOR", error.message, 400);
+    if (
+      ["INVALID_CURSOR", "CURSOR_TOO_LARGE", "CURSOR_EXPIRED"].includes(
+        error?.code,
+      )
+    ) {
+      return jsonError(c, error.code, error.message, 400);
     }
     throw error;
   }
@@ -307,7 +345,7 @@ app.get("/v1/discover", async (c) => continuationRoute(c, async () => {
   }
   const { page, pageSize, provider, category, seed, tone, color, cursor } = params;
   const cacheKey =
-    `v4:discover:${provider}:${category}:p${page}:s${pageSize}` +
+    `v5:discover:${provider}:${category}:p${page}:s${pageSize}` +
     (seed ? `:seed:${seed}` : "") +
     toneColorKey(params);
   return cachedFeed(c, {
@@ -350,7 +388,7 @@ app.get("/v1/search", async (c) => continuationRoute(c, async () => {
     );
   }
   const cacheKey =
-    `v4:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
+    `v5:search:${provider}:${category}:${query.toLowerCase()}:p${page}:s${pageSize}` +
     toneColorKey(params);
   return cachedFeed(c, {
     cacheKey,
@@ -405,7 +443,12 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
   const { page, pageSize } = pagination;
   const parsedCursor = parseCursor((k) => c.req.query(k));
   if (parsedCursor.error) {
-    return jsonError(c, "INVALID_CURSOR", parsedCursor.error, 400);
+    return jsonError(
+      c,
+      parsedCursor.code || "INVALID_CURSOR",
+      parsedCursor.error,
+      400,
+    );
   }
   const { cursor } = parsedCursor;
   const id = String(c.req.param("id") || "").trim();
@@ -441,7 +484,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
     );
 
   const cacheKey =
-    `v4:photographer:${provider}:${encodeURIComponent(id)}` +
+    `v5:photographer:${provider}:${encodeURIComponent(id)}` +
     `:p${page}:s${pageSize}`;
   return cachedFeed(c, {
     cacheKey,
@@ -455,6 +498,11 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
         id,
         page,
         pageSize,
+        // Continuation cursor: fingerprint binds provider +
+        // photographer id + pageSize, so a cursor minted for
+        // another photographer/pageSize is a 400, and cursor
+        // requests bypass the page cache below.
+        cursor,
         env: c.env,
       });
       return { ...result, extra: { photographer: result.photographer } };
@@ -484,7 +532,11 @@ app.get("/v1/config", (c) =>
       defaultPageSize: 20,
       maxQueryLength: MAX_QUERY_LENGTH,
       maxSeedLength: MAX_SEED_LENGTH,
+      // Backend-authoritative cursor wire limit; minting
+      // never emits longer (oversized state rides a short
+      // server-side token cursor resolvable for this TTL).
       maxCursorLength: MAX_CURSOR_LENGTH,
+      cursorStateTtlSeconds: CURSOR_STATE_TTL_SECONDS,
     },
   }),
 );

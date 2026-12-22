@@ -60,10 +60,18 @@
  * @property {string|null} nextCursor Opaque continuation cursor
  *   for the next page; null when exhausted. Pass it back as
  *   ?cursor= to resume exactly (deferred items preserved).
- * @property {"exhausted"|"depth-limit"|"deadline"|"budget"} stopReason
- *   Why probing stopped: exhausted (hasMore false), or a
+ *   Never longer than limits.maxCursorLength (32768) from
+ *   /v1/config: oversized state rides a short server-side
+ *   token cursor instead. Oversized client cursors are a 400
+ *   CURSOR_TOO_LARGE; expired tokens CURSOR_EXPIRED.
+ * @property {"exhausted"|"depth-limit"|"deadline"|"budget"|"cursor-too-large"} stopReason
+ *   Why probing stopped: exhausted (hasMore false), a
  *   per-request bound (depth-limit / deadline / colour budget)
- *   with hasMore true and a cursor to resume.
+ *   with hasMore true and a cursor to resume (including empty
+ *   deadline/budget pages, so append advances), or
+ *   cursor-too-large when continuation state exceeded the
+ *   wire limit and server-side token storage was unavailable
+ *   (partial, hasMore false, explicit — never silent).
  */
 
 export {};

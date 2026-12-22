@@ -38,7 +38,16 @@
 // forger's own feed, and every field is validated and capped.
 
 export const CURSOR_VERSION = 1;
+// Single source of truth for the wire limit: validation and
+// /v1/config import this value, and minting never emits a
+// cursor longer than it (see the server-side token fallback
+// below). Clients must treat any nextCursor up to this length
+// as opaque and pass it back unchanged.
 export const MAX_CURSOR_LENGTH = 32768;
+// How long a server-side continuation state (token cursor)
+// stays resolvable. Longer than any feed cache TTL, so a
+// cached first page's cursor outlives the cache entry.
+export const CURSOR_STATE_TTL_SECONDS = 3600;
 const MAX_PROVIDERS = 16;
 const MAX_QUEUE_PER_PROVIDER = 1000;
 const MAX_SKIP_PER_PROVIDER = 2000;
@@ -46,10 +55,26 @@ const MAX_SEEN_HASHES = 1000;
 const MAX_ID_LENGTH = 256;
 
 export class InvalidCursorError extends Error {
-  constructor(message = "Invalid cursor") {
+  constructor(message = "Invalid cursor", code = "INVALID_CURSOR") {
     super(message);
     this.name = "InvalidCursorError";
-    this.code = "INVALID_CURSOR";
+    this.code = code;
+  }
+}
+
+/**
+ * Oversized cursors get a distinct code (CURSOR_TOO_LARGE) so
+ * clients can tell "your cursor exceeded the advertised
+ * maxCursorLength — restart the feed" apart from a malformed
+ * or foreign cursor (INVALID_CURSOR) and from an expired
+ * server-side token cursor (CURSOR_EXPIRED).
+ */
+export class OversizedCursorError extends InvalidCursorError {
+  constructor(
+    message = `cursor exceeds the maximum length of ${MAX_CURSOR_LENGTH} characters`,
+  ) {
+    super(message, "CURSOR_TOO_LARGE");
+    this.name = "OversizedCursorError";
   }
 }
 
@@ -121,24 +146,30 @@ export function encodeCursor(state) {
   return `v${CURSOR_VERSION}.${base64UrlEncode(payload)}.${hashString(payload)}`;
 }
 
-const isInt = (value, min, max) =>
-  Number.isInteger(value) && value >= min && value <= max;
-const isId = (value) =>
-  typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH;
+/**
+ * Server-side token cursor: when the full continuation state
+ * would exceed MAX_CURSOR_LENGTH on the wire, the state is
+ * stored server-side (KV) under an unguessable token and the
+ * client carries only this short reference. Same v1 shape, so
+ * existing client validation (pattern + length) accepts it.
+ * The fingerprint rides inside the checksummed payload, so a
+ * token minted for another feed is rejected before any lookup.
+ */
+export function encodeTokenCursor({ token, fingerprint, seg }) {
+  return encodeCursor({ t: token, fp: fingerprint, seg });
+}
 
 /**
- * Decode and validate a cursor. Throws InvalidCursorError on
- * any malformation, checksum mismatch, or fingerprint mismatch
- * (when `fingerprint` is given) — callers turn that into a 400,
- * never a silently restarted feed.
+ * Parse a cursor's payload without validating continuation
+ * state. Returns the raw payload object. Throws
+ * OversizedCursorError / InvalidCursorError.
  */
-export function decodeCursor(raw, { fingerprint = null } = {}) {
-  if (
-    typeof raw !== "string" ||
-    raw.length === 0 ||
-    raw.length > MAX_CURSOR_LENGTH
-  ) {
-    throw new InvalidCursorError("cursor is missing or too long");
+function parseCursorPayload(raw) {
+  if (typeof raw !== "string" || raw.length === 0) {
+    throw new InvalidCursorError("cursor is missing");
+  }
+  if (raw.length > MAX_CURSOR_LENGTH) {
+    throw new OversizedCursorError();
   }
   const parts = raw.split(".");
   if (parts.length !== 3 || parts[0] !== `v${CURSOR_VERSION}`) {
@@ -159,6 +190,41 @@ export function decodeCursor(raw, { fingerprint = null } = {}) {
   } catch {
     throw new InvalidCursorError("cursor payload is not valid");
   }
+  if (!state || typeof state !== "object" || state.v !== CURSOR_VERSION) {
+    throw new InvalidCursorError("cursor version is not supported");
+  }
+  return state;
+}
+
+/**
+ * If `raw` is a server-side token cursor, return
+ * { token, fp, seg }; otherwise null (a self-contained state
+ * cursor). Malformed/oversized input throws, exactly like
+ * decodeCursor.
+ */
+export function parseTokenCursor(raw) {
+  const state = parseCursorPayload(raw);
+  if (typeof state.t !== "string" || state.t.length === 0) return null;
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(state.t)) {
+    throw new InvalidCursorError("cursor token is invalid");
+  }
+  if (typeof state.fp !== "string" || !Number.isInteger(state.seg)) {
+    throw new InvalidCursorError("cursor token is invalid");
+  }
+  return { token: state.t, fp: state.fp, seg: state.seg };
+}
+
+const isInt = (value, min, max) =>
+  Number.isInteger(value) && value >= min && value <= max;
+const isId = (value) =>
+  typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH;
+
+/**
+ * Validate a continuation state object (from a self-contained
+ * cursor payload or from server-side token storage) against
+ * the same caps/fingerprint rules either way.
+ */
+export function validateCursorState(state, { fingerprint = null } = {}) {
   if (!state || typeof state !== "object" || state.v !== CURSOR_VERSION) {
     throw new InvalidCursorError("cursor version is not supported");
   }
@@ -226,4 +292,24 @@ export function decodeCursor(raw, { fingerprint = null } = {}) {
     }
   }
   return state;
+}
+
+/**
+ * Decode and validate a self-contained cursor. Throws
+ * OversizedCursorError (CURSOR_TOO_LARGE) past the wire limit
+ * and InvalidCursorError on any other malformation, checksum
+ * mismatch, or fingerprint mismatch (when `fingerprint` is
+ * given) — callers turn that into a 400, never a silently
+ * restarted feed. Token cursors carry no state and must be
+ * resolved server-side first (parseTokenCursor).
+ */
+export function decodeCursor(raw, { fingerprint = null } = {}) {
+  const state = parseCursorPayload(raw);
+  if (typeof state.t === "string") {
+    throw new InvalidCursorError(
+      "cursor is a server-side token and must be resolved before decoding",
+      "CURSOR_EXPIRED",
+    );
+  }
+  return validateCursorState(state, { fingerprint });
 }

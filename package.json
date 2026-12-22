@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "db:init:local": "wrangler d1 execute wallsync-db --local --file=./schema.sql",
     "db:init:remote": "wrangler d1 execute wallsync-db --remote --yes --file=./schema.sql",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.js\"",
+    "fixtures:contract": "node scripts/generate-contract-fixtures.mjs"
   },
   "dependencies": {
     "hono": "^4.11.4",

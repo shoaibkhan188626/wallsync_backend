@@ -19,7 +19,9 @@ licence-checked feed for the WallSync app.
 
 GET responses carry `Cache-Control: public, max-age=60,
 stale-while-revalidate=300` and a content `ETag` (304 on
-`If-None-Match`).
+`If-None-Match`); partial pages get only `max-age=15`, matching
+their short KV cache TTL, so a degraded page is never served
+as complete for long.
 
 Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, nextCursor, stopReason, cached } }`;
 there is no invented `total`. Feed meta always carries
@@ -40,20 +42,38 @@ order is stable. `page` without a cursor still works (segments
 are simulated in-request over the same state), but cursor
 following is the exact path and bypasses the page cache. A
 malformed cursor, or one minted for a different
-query/filter/pageSize, is a 400 `INVALID_CURSOR`, never a
-silent restart. `meta.stopReason` says why probing stopped:
-`exhausted` (every provider proved empty and queues drained;
-`hasMore: false`, `nextCursor: null`), `depth-limit` (page
-filled or per-request probing bound reached), `deadline`
-(aggregation deadline cut probing/classification; `partial`),
-or `budget` (remote colour-extraction budget spent with
-candidates still unexamined; `partial`). Those three keep
-`hasMore: true` with a cursor that resumes probing whenever
-continuation can make progress (deferred/pending items, items
-returned, or probing advanced), so a short or empty page is
-never mistaken for exhaustion; an empty page where every
-provider failed outright has `hasMore: false` and the provider
-contract above explains why. Relevance- and
+query/filter/pageSize (photographer cursors also bind provider
++ photographer id), is a 400 `INVALID_CURSOR`, never a silent
+restart. The cursor wire limit is backend-authoritative:
+`limits.maxCursorLength` in `/v1/config` (32768) is the single
+source validation and minting share, and minting never emits
+longer — oversized continuation state is stored server-side
+(KV, `limits.cursorStateTtlSeconds`) behind a short opaque
+token cursor. A client cursor past the limit is a distinct
+400 `CURSOR_TOO_LARGE`; an expired token cursor is
+`CURSOR_EXPIRED` (restart the feed). `meta.stopReason` says why
+probing stopped: `exhausted` (every provider proved empty and
+queues drained; `hasMore: false`, `nextCursor: null`),
+`depth-limit` (page filled or per-request probing bound
+reached), `deadline` (aggregation deadline cut
+probing/classification; `partial`), `budget` (remote
+colour-extraction budget spent with candidates still
+unexamined; `partial`), or `cursor-too-large` (state exceeded
+the wire limit and server-side token storage was unavailable;
+`partial`, `hasMore: false`, explicit — never silent
+truncation). Depth-limit/deadline/budget keep `hasMore: true`
+with a cursor that resumes probing — including empty
+deadline/budget pages, so append always advances instead of
+sticking; an empty page where every provider failed outright
+has `hasMore: false` and the provider contract above explains
+why. Partial/short/empty pages are cached only briefly with
+`partial` and `providerWarnings` preserved, and a degraded
+result never overwrites a complete cached page for the same
+key (a complete result always upgrades a cached partial).
+Cross-repo contract fixtures generated from these handlers
+live in `test/fixtures/contract/` (`npm run
+fixtures:contract`); copy them to the app repo's
+`__tests__/fixtures/contract/`. Relevance- and
 tone-filtered pages probe deeper provider pages to fill the
 page (or before returning an empty search) instead of
 discarding surplus matches. Search
@@ -100,7 +120,9 @@ Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inatural
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
 `tone` ∈ `all|dark|amoled`, `color` ∈ `black|white|red|orange|yellow|green|blue|purple|pink`,
 `page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars, `cursor` opaque
-≤ 32768 chars from a previous `meta.nextCursor`. Invalid input is a 400.
+≤ `limits.maxCursorLength` (32768) chars from a previous
+`meta.nextCursor` (past that: 400 `CURSOR_TOO_LARGE`). Invalid
+input is a 400.
 
 Tone/colour filters: absent `tone` (or `tone=all`) and absent `color`
 mean unfiltered. When either filter is active the backend overfetches

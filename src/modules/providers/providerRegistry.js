@@ -18,12 +18,17 @@ export {
   filterPoolByToneColor,
 } from "./colorFilter.js";
 export {
+  CURSOR_STATE_TTL_SECONDS,
   CURSOR_VERSION,
   MAX_CURSOR_LENGTH,
   InvalidCursorError,
+  OversizedCursorError,
   cursorFingerprint,
   decodeCursor,
   encodeCursor,
+  encodeTokenCursor,
+  parseTokenCursor,
+  validateCursorState,
 } from "./cursor.js";
 export {
   AGGREGATION_DEADLINE_MS,
