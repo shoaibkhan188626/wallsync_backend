@@ -10,21 +10,108 @@ licence-checked feed for the WallSync app.
 | Route | Notes |
 |---|---|
 | `GET /health` | `{ status: "ok" }` |
-| `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=` | Popular feed, or category feed |
-| `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=` | Search; `q` or category required |
-| `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=` | One photographer's works (see below) |
+| `GET /v1/discover?category=&provider=&page=&pageSize=&seed=&tone=&color=&cursor=&refresh=` | Popular feed, or category feed |
+| `GET /v1/search?q=&category=&provider=&page=&pageSize=&tone=&color=&cursor=&refresh=` | Search; `q` or category required |
+| `GET /v1/photographers/:provider/:id/wallpapers?page=&pageSize=&cursor=&refresh=` | One photographer's works (see below) |
 | `GET /v1/config` | Client contract: providers, categories, tones, colours, limits |
 | `GET /v1/wallpapers/:provider/:id` | One catalogued wallpaper by external id (404 if never seen) |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
 
 GET responses carry `Cache-Control: public, max-age=60,
 stale-while-revalidate=300` and a content `ETag` (304 on
-`If-None-Match`).
+`If-None-Match`); partial and all-providers-failed pages get
+only `max-age=15`, matching their short KV cache TTL, so a
+degraded page is never served as complete for long.
 
-Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, cached } }`.
-`hasMore` is true only when more items were in hand than the page
-returned; there is no invented `total`. Errors:
-`{ ok: false, error: { code, message } }`.
+Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, nextCursor, stopReason, cached } }`;
+there is no invented `total`. Feed meta always carries
+the provider contract — `providersAttempted` and `providersFailed`
+(provider id arrays; a backfill failure after items were collected
+is a `providerWarnings` partial, not a failed provider) and
+`allProvidersFailed` — so clients can tell an honest empty result
+from a total provider outage.
+
+Pagination is continuation-based: every feed response carries
+`meta.nextCursor`, an opaque cursor encoding per-provider
+consumed offsets and the deferred queue (museum-cap excess,
+tone matches past the page, colour-unexamined candidates).
+Pass it back as `?cursor=` (same query/filters/pageSize) and the
+next page resumes exactly where the previous stopped — deferred
+items lead it, nothing repeats or is skipped while provider
+order is stable. `page` without a cursor still works (segments
+are simulated in-request over the same state), but cursor
+following is the exact path and bypasses the page cache. A
+malformed cursor, or one minted for a different
+query/filter/pageSize (photographer cursors also bind provider
++ photographer id), is a 400 `INVALID_CURSOR`, never a silent
+restart. Inline cursors are capped at 8KB:
+`limits.maxCursorLength` / `limits.inlineCursorMaxLength` in
+`/v1/config` (8192) is the single source validation and
+minting share, and minting never emits longer — continuation
+state past 8KB inline is stored whole server-side (KV,
+`limits.cursorStateTtlSeconds`, seen hashes preserved, never
+shed to fit) behind a short opaque token cursor. A client
+cursor past the limit is a distinct 400 `CURSOR_TOO_LARGE`;
+an expired token cursor is 400 `CURSOR_EXPIRED`; both carry
+`error.details: { recoverable: true, restart: true,
+retryable: false, action: "restart-feed" }` — discard the
+cursor and restart from page 1. A KV read failure resolving
+a token cursor is instead 503 `CURSOR_STORE_UNAVAILABLE`
+with `{ restart: false, retryable: true, action: "retry" }`
+(and `Retry-After`): keep the cursor and retry the same
+request — never read as expiry, an empty page, or a restart.
+`meta.stopReason` says why
+probing stopped: `exhausted` (every provider proved empty and
+queues drained; `hasMore: false`, `nextCursor: null`),
+`depth-limit` (page filled or per-request probing bound
+reached), `deadline` (aggregation deadline cut
+probing/classification; `partial`), `budget` (remote
+colour-extraction budget spent with candidates still
+unexamined; `partial`), `cursor-too-large` (state exceeded
+the 8KB inline limit and server-side token storage was
+unavailable; `partial`, `hasMore: false`, explicit — never
+silent truncation), or `provider-failure` (every attempted
+provider failed outright and nothing was collected: NOT
+progress and NOT a partial success — no `partial` flag,
+`hasMore: false`, `nextCursor: null`, segment does not
+advance; retry the same request/cursor, do not append).
+Depth-limit/deadline/budget pages that made progress keep
+`hasMore: true` with a cursor that resumes probing —
+including empty budget pages that examined candidates, so
+append advances instead of sticking. Partial semantics are
+identical fresh and cached: `partial` means items were
+collected but the page was cut short (deadline/backfill/
+budget/provider warning); short/empty/failed pages affect
+only the cache TTL, never the flag. Partial/short/empty/
+failed pages are cached only briefly with the exact
+`partial` flag, `providerWarnings`, provider contract and
+`stopReason` preserved, and a degraded result never
+overwrites a complete cached page for the same key (a
+complete result always upgrades a cached partial). A
+page-cache KV read failure falls through to fresh provider
+data (never an empty page); only authoritative cursor-state
+reads fail as the 503 above. Page-cache keys are namespaced
+`v6:` (`PAGE_CACHE_NAMESPACE`, one constant — bump it to
+invalidate every cached feed page). `refresh=1` (or
+`refresh=true`) on discover/search/photographer bypasses the
+page-cache read for pull-to-refresh and still stores the
+fresh page under the same key; `refresh=0`/`false` is an
+explicit no-refresh and any other value is a 400
+`INVALID_REFRESH`. Cursor requests bypass both read and
+store, as before.
+Cross-repo contract fixtures generated from these handlers
+live in `test/fixtures/contract/` (`npm run
+fixtures:contract`); copy them to the app repo's
+`__tests__/fixtures/contract/`. Relevance- and
+tone-filtered pages probe deeper provider pages to fill the
+page (or before returning an empty search) instead of
+discarding surplus matches. Search
+relevance is judged by the backend, including multilingual query
+tokens and app-category matching; the museum-provider cap in the
+popular All feed is a share of the assembled page and, on filtered
+requests, is applied after the tone/colour filter. Items already
+collected when the aggregation deadline cuts a provider are
+returned as a partial page, not dropped. Errors: `{ ok: false, error: { code, message, details? } }`.
 
 `provider` selects a single provider (`all` = every configured
 provider) and composes with `category`/`seed`/`tone`/`color`; it is
@@ -51,8 +138,9 @@ Unsplash/Artic), or `unsupported` when there is no usable identity
 (`id: null`). `avatarUrl`/`profileUrl` come from the provider
 payload only and are `null` when it supplies none. The works route
 takes that `id` back (URL-encoded) and returns
-`data: { items, page, pageSize, hasMore, photographer }` (pagination
-and photographer mirrored in `meta`), through the same quality gate,
+`data: { items, page, pageSize, hasMore, nextCursor, stopReason, photographer }`
+(pagination and photographer mirrored in `meta`), through the same
+continuation cursor, quality gate,
 licence fail-closed rules, backfill and ~6s deadline as the feeds.
 Unknown provider is a 400; an unsupported identity is a 200 empty
 page with `support: "unsupported"`.
@@ -60,13 +148,23 @@ page with `support: "unsupported"`.
 Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian`,
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
 `tone` ∈ `all|dark|amoled`, `color` ∈ `black|white|red|orange|yellow|green|blue|purple|pink`,
-`page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars. Invalid input is a 400.
+`page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars, `cursor` opaque
+≤ `limits.maxCursorLength` (8192) chars from a previous
+`meta.nextCursor` (past that: 400 `CURSOR_TOO_LARGE`). Invalid
+input is a 400.
 
 Tone/colour filters: absent `tone` (or `tone=all`) and absent `color`
 mean unfiltered. When either filter is active the backend overfetches
 a 4x provider pool, lazily extracts each candidate's real colour, and
 returns only matches (tone AND color); unknown colours are excluded
-and a rare colour honestly returns a short page with `hasMore: false`.
+and a rare colour probes deeper provider pages to fill the page
+before honestly returning a short one. Only remote thumbnail
+extractions count against the per-request extraction budget (24);
+provider-supplied and isolate/KV-cached colours classify for free.
+When the budget is spent the page returns partial with
+`stopReason: "budget"` and the unexamined candidates ride the
+continuation cursor, so the next request resumes classifying them
+instead of re-spending budget on the cached prefix.
 `metadata.dominantColor` is either provider-supplied (Unsplash
 `color`) or extracted server-side as the mean colour of a small
 provider thumbnail (JPEG via jpeg-js, PNG via DecompressionStream;

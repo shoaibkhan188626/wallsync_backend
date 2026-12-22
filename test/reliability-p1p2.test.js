@@ -24,7 +24,10 @@ test("config: providerDetails reports unconfigured providers unavailable, no sec
 test("aggregate: explicitly selected unconfigured provider warns instead of empty success", async () => {
   const result = await aggregateFromProviders({ env: {}, provider: "smithsonian", page: 1, pageSize: 20 });
   assert.equal(result.items.length, 0);
-  assert.equal(result.partial, true);
+  assert.equal(result.partial, false, "unconfigured provider is a failure, not partial success");
+  assert.equal(result.stopReason, "provider-failure");
+  assert.equal(result.allProvidersFailed, true);
+  assert.equal(result.hasMore, false);
   assert.deepEqual(result.errors, [{ provider: "smithsonian", message: "Provider not configured" }]);
 });
 

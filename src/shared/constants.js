@@ -31,6 +31,11 @@ export const BLOCKED_KEYWORDS = [
 export const MIN_WALLPAPER_WIDTH = 720;
 export const MIN_WALLPAPER_HEIGHT = 1080;
 
+// Page-cache key namespace for discover/search/photographer
+// (WS41). Bump this one constant to invalidate every cached
+// feed page at once; v5 entries are simply orphaned in KV.
+export const PAGE_CACHE_NAMESPACE = "v6";
+
 export const CACHE_TTL_SECONDS = {
   FEED: 900,
   SEARCH: 600,

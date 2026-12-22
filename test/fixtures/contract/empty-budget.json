@@ -1,0 +1,40 @@
+{
+  "scenario": "empty-budget",
+  "description": "Tone-filtered page where the colour-extraction budget is spent with zero matches: data is empty, partial:true, stopReason:'budget', hasMore:true and nextCursor advances append to the unexamined candidates.",
+  "generatedBy": "scripts/generate-contract-fixtures.mjs",
+  "normalizedFields": [
+    "meta.timestamp",
+    "license.verifiedAt"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/v1/discover?provider=artic&pageSize=20&tone=amoled"
+    }
+  ],
+  "responses": [
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "data": [],
+        "meta": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "cached": false,
+          "page": 1,
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6InZlaDVlaSIsInNlZyI6MiwiYXNrIjozMCwic2VlbiI6W10sInByb3ZpZGVycyI6W3sibiI6ImFydGljIiwiciI6MywicCI6NCwiZSI6MCwieiI6MCwibyI6MjQsInEiOltbImFydGljXzEwMjUiLCJ1IixudWxsLDNdLFsiYXJ0aWNfMTAyNiIsInUiLG51bGwsM10sWyJhcnRpY18xMDI3IiwidSIsbnVsbCwzXSxbImFydGljXzEwMjgiLCJ1IixudWxsLDNdLFsiYXJ0aWNfMTAyOSIsInUiLG51bGwsM10sWyJhcnRpY18xMDMwIiwidSIsbnVsbCwzXV0sInMiOltbImFydGljXzEwMjEiLDNdLFsiYXJ0aWNfMTAyMiIsM10sWyJhcnRpY18xMDIzIiwzXSxbImFydGljXzEwMjQiLDNdXX1dfQ.dyzas4",
+          "stopReason": "budget",
+          "pageSize": 20,
+          "count": 0,
+          "hasMore": true,
+          "providersAttempted": [
+            "artic"
+          ],
+          "providersFailed": [],
+          "allProvidersFailed": false,
+          "partial": true
+        }
+      }
+    }
+  ]
+}

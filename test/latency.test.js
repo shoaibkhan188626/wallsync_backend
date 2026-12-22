@@ -148,14 +148,23 @@ test("routes: provider is in the cache key and composes with filters", async () 
   // a hit proves the key, with no provider network call.
   const store = new Map();
   const seedEntry = (key, id) =>
-    store.set(key, JSON.stringify({ items: [{ id }], hasMore: false }));
-  seedEntry("discover:all:all:p1:s20", "all-feed");
-  seedEntry("discover:artic:all:p1:s20", "artic-feed");
+    store.set(
+      key,
+      JSON.stringify({
+        items: [{ id }],
+        hasMore: false,
+        providersAttempted: ["artic"],
+        providersFailed: [],
+        allProvidersFailed: false,
+      }),
+    );
+  seedEntry("v6:discover:all:all:p1:s20", "all-feed");
+  seedEntry("v6:discover:artic:all:p1:s20", "artic-feed");
   seedEntry(
-    "discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
+    "v6:discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
     "artic-nature-amoled",
   );
-  seedEntry("search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
+  seedEntry("v6:search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
   const env = {
     CACHE: {
       get: async (key) => store.get(key) ?? null,
@@ -178,6 +187,9 @@ test("routes: provider is in the cache key and composes with filters", async () 
     const body = await response.json();
     assert.equal(body.meta.cached, true, path);
     assert.equal(body.data[0].id, id, path);
+    assert.deepEqual(body.meta.providersAttempted, ["artic"], path);
+    assert.deepEqual(body.meta.providersFailed, [], path);
+    assert.equal(body.meta.allProvidersFailed, false, path);
   }
 });
 

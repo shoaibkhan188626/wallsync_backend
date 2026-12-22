@@ -1,0 +1,663 @@
+{
+  "scenario": "photographer",
+  "description": "Photographer works page 1 and its cursor continuation (page 2, disjoint items). The cursor is fingerprint-bound to provider + photographer id + pageSize.",
+  "generatedBy": "scripts/generate-contract-fixtures.mjs",
+  "normalizedFields": [
+    "meta.timestamp",
+    "license.verifiedAt"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/v1/photographers/artic/40610/wallpapers?pageSize=6"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/photographers/artic/40610/wallpapers?pageSize=6&cursor=v1.eyJ2IjoxLCJmcCI6Ing4cG5qZCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJzb2l1eHEiLCJzZWo5OHIiLCJzNGpuanMiLCJ1Mmd2ZWwiLCJ0c2g5cG0iLCJ0aWhvMG4iXSwicHJvdmlkZXJzIjpbeyJuIjoiYXJ0aWMiLCJyIjoxLCJwIjoyLCJlIjowLCJ6IjowLCJvIjo2LCJxIjpbWyJhcnRpY18xMDA3IiwiYSIsbnVsbCwxXSxbImFydGljXzEwMDgiLCJhIixudWxsLDFdLFsiYXJ0aWNfMTAwOSIsImEiLG51bGwsMV0sWyJhcnRpY18xMDEwIiwiYSIsbnVsbCwxXV0sInMiOltbImFydGljXzEwMDEiLDFdLFsiYXJ0aWNfMTAwMiIsMV0sWyJhcnRpY18xMDAzIiwxXSxbImFydGljXzEwMDQiLDFdLFsiYXJ0aWNfMTAwNSIsMV0sWyJhcnRpY18xMDA2IiwxXV19XX0.136fcym"
+    }
+  ],
+  "responses": [
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "artic_1001",
+              "source": {
+                "provider": "artic",
+                "externalId": "1001",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-1/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-1/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1001",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-1/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 1",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1002",
+              "source": {
+                "provider": "artic",
+                "externalId": "1002",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-2/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-2/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1002",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-2/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 2",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1003",
+              "source": {
+                "provider": "artic",
+                "externalId": "1003",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-3/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-3/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1003",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-3/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 3",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1004",
+              "source": {
+                "provider": "artic",
+                "externalId": "1004",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-4/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-4/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1004",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-4/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 4",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1005",
+              "source": {
+                "provider": "artic",
+                "externalId": "1005",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-5/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-5/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1005",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-5/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 5",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1006",
+              "source": {
+                "provider": "artic",
+                "externalId": "1006",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-6/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-6/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1006",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-6/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 6",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            }
+          ],
+          "page": 1,
+          "pageSize": 6,
+          "hasMore": true,
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6Ing4cG5qZCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJzb2l1eHEiLCJzZWo5OHIiLCJzNGpuanMiLCJ1Mmd2ZWwiLCJ0c2g5cG0iLCJ0aWhvMG4iXSwicHJvdmlkZXJzIjpbeyJuIjoiYXJ0aWMiLCJyIjoxLCJwIjoyLCJlIjowLCJ6IjowLCJvIjo2LCJxIjpbWyJhcnRpY18xMDA3IiwiYSIsbnVsbCwxXSxbImFydGljXzEwMDgiLCJhIixudWxsLDFdLFsiYXJ0aWNfMTAwOSIsImEiLG51bGwsMV0sWyJhcnRpY18xMDEwIiwiYSIsbnVsbCwxXV0sInMiOltbImFydGljXzEwMDEiLDFdLFsiYXJ0aWNfMTAwMiIsMV0sWyJhcnRpY18xMDAzIiwxXSxbImFydGljXzEwMDQiLDFdLFsiYXJ0aWNfMTAwNSIsMV0sWyJhcnRpY18xMDA2IiwxXV19XX0.136fcym",
+          "stopReason": "depth-limit",
+          "photographer": {
+            "provider": "artic",
+            "id": "40610",
+            "name": "Vincent van Gogh",
+            "profileUrl": null,
+            "avatarUrl": null,
+            "support": "api"
+          },
+          "providersAttempted": [
+            "artic"
+          ],
+          "providersFailed": [],
+          "allProvidersFailed": false
+        },
+        "meta": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "cached": false,
+          "page": 1,
+          "pageSize": 6,
+          "count": 6,
+          "hasMore": true,
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6Ing4cG5qZCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJzb2l1eHEiLCJzZWo5OHIiLCJzNGpuanMiLCJ1Mmd2ZWwiLCJ0c2g5cG0iLCJ0aWhvMG4iXSwicHJvdmlkZXJzIjpbeyJuIjoiYXJ0aWMiLCJyIjoxLCJwIjoyLCJlIjowLCJ6IjowLCJvIjo2LCJxIjpbWyJhcnRpY18xMDA3IiwiYSIsbnVsbCwxXSxbImFydGljXzEwMDgiLCJhIixudWxsLDFdLFsiYXJ0aWNfMTAwOSIsImEiLG51bGwsMV0sWyJhcnRpY18xMDEwIiwiYSIsbnVsbCwxXV0sInMiOltbImFydGljXzEwMDEiLDFdLFsiYXJ0aWNfMTAwMiIsMV0sWyJhcnRpY18xMDAzIiwxXSxbImFydGljXzEwMDQiLDFdLFsiYXJ0aWNfMTAwNSIsMV0sWyJhcnRpY18xMDA2IiwxXV19XX0.136fcym",
+          "stopReason": "depth-limit",
+          "photographer": {
+            "provider": "artic",
+            "id": "40610",
+            "name": "Vincent van Gogh",
+            "profileUrl": null,
+            "avatarUrl": null,
+            "support": "api"
+          },
+          "providersAttempted": [
+            "artic"
+          ],
+          "providersFailed": [],
+          "allProvidersFailed": false
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "data": {
+          "items": [
+            {
+              "id": "artic_1007",
+              "source": {
+                "provider": "artic",
+                "externalId": "1007",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-7/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-7/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1007",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-7/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 7",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1008",
+              "source": {
+                "provider": "artic",
+                "externalId": "1008",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-8/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-8/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1008",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-8/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 8",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1009",
+              "source": {
+                "provider": "artic",
+                "externalId": "1009",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-9/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-9/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1009",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-9/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 9",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1010",
+              "source": {
+                "provider": "artic",
+                "externalId": "1010",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-10/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-10/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1010",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-10/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 10",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1011",
+              "source": {
+                "provider": "artic",
+                "externalId": "1011",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-11/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-11/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1011",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-11/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 11",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            },
+            {
+              "id": "artic_1012",
+              "source": {
+                "provider": "artic",
+                "externalId": "1012",
+                "previewUrl": "https://www.artic.edu/iiif/2/img-12/full/843,/0/default.jpg",
+                "originalUrl": "https://www.artic.edu/iiif/2/img-12/full/1686,/0/default.jpg",
+                "photographer": "Vincent van Gogh",
+                "photographerInfo": {
+                  "id": "40610",
+                  "name": "Vincent van Gogh",
+                  "profileUrl": null,
+                  "avatarUrl": null,
+                  "support": "api"
+                },
+                "attributionUrl": "https://www.artic.edu/artworks/1012",
+                "downloadUrl": "https://www.artic.edu/iiif/2/img-12/full/1686,/0/default.jpg"
+              },
+              "license": {
+                "type": "CC0 1.0 Public Domain",
+                "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "commercialUse": true,
+                "redistributionAllowed": true,
+                "attributionRequired": false,
+                "verifiedAt": "2026-01-01T00:00:00.000Z"
+              },
+              "metadata": {
+                "title": "Art 12",
+                "categories": [
+                  "all"
+                ],
+                "width": 2000,
+                "height": 2600,
+                "dominantColor": null,
+                "tags": [
+                  "painting"
+                ],
+                "orientation": "portrait"
+              },
+              "moderation": {
+                "status": "approved",
+                "qualityScore": 1,
+                "contentClassification": []
+              }
+            }
+          ],
+          "page": 2,
+          "pageSize": 6,
+          "hasMore": true,
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6Ing4cG5qZCIsInNlZyI6MywiYXNrIjoyMSwic2VlbiI6WyJzb2l1eHEiLCJzZWo5OHIiLCJzNGpuanMiLCJ1Mmd2ZWwiLCJ0c2g5cG0iLCJ0aWhvMG4iLCJ0OGkyYm8iLCJxcWxuMngiLCJxZ20xZHkiLCJyYWhveXciLCJya2hhbnYiLCJydWd3Y3UiXSwicHJvdmlkZXJzIjpbeyJuIjoiYXJ0aWMiLCJyIjoyLCJwIjozLCJlIjowLCJ6IjowLCJvIjoxMiwicSI6W1siYXJ0aWNfMTAxMyIsImEiLG51bGwsMl0sWyJhcnRpY18xMDE0IiwiYSIsbnVsbCwyXSxbImFydGljXzEwMTUiLCJhIixudWxsLDJdLFsiYXJ0aWNfMTAxNiIsImEiLG51bGwsMl0sWyJhcnRpY18xMDE3IiwiYSIsbnVsbCwyXSxbImFydGljXzEwMTgiLCJhIixudWxsLDJdLFsiYXJ0aWNfMTAxOSIsImEiLG51bGwsMl0sWyJhcnRpY18xMDIwIiwiYSIsbnVsbCwyXV0sInMiOltbImFydGljXzEwMTEiLDJdLFsiYXJ0aWNfMTAxMiIsMl1dfV19.1mphbha",
+          "stopReason": "depth-limit",
+          "photographer": {
+            "provider": "artic",
+            "id": "40610",
+            "name": "Vincent van Gogh",
+            "profileUrl": null,
+            "avatarUrl": null,
+            "support": "api"
+          },
+          "providersAttempted": [
+            "artic"
+          ],
+          "providersFailed": [],
+          "allProvidersFailed": false
+        },
+        "meta": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "cached": false,
+          "page": 2,
+          "pageSize": 6,
+          "count": 6,
+          "hasMore": true,
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6Ing4cG5qZCIsInNlZyI6MywiYXNrIjoyMSwic2VlbiI6WyJzb2l1eHEiLCJzZWo5OHIiLCJzNGpuanMiLCJ1Mmd2ZWwiLCJ0c2g5cG0iLCJ0aWhvMG4iLCJ0OGkyYm8iLCJxcWxuMngiLCJxZ20xZHkiLCJyYWhveXciLCJya2hhbnYiLCJydWd3Y3UiXSwicHJvdmlkZXJzIjpbeyJuIjoiYXJ0aWMiLCJyIjoyLCJwIjozLCJlIjowLCJ6IjowLCJvIjoxMiwicSI6W1siYXJ0aWNfMTAxMyIsImEiLG51bGwsMl0sWyJhcnRpY18xMDE0IiwiYSIsbnVsbCwyXSxbImFydGljXzEwMTUiLCJhIixudWxsLDJdLFsiYXJ0aWNfMTAxNiIsImEiLG51bGwsMl0sWyJhcnRpY18xMDE3IiwiYSIsbnVsbCwyXSxbImFydGljXzEwMTgiLCJhIixudWxsLDJdLFsiYXJ0aWNfMTAxOSIsImEiLG51bGwsMl0sWyJhcnRpY18xMDIwIiwiYSIsbnVsbCwyXV0sInMiOltbImFydGljXzEwMTEiLDJdLFsiYXJ0aWNfMTAxMiIsMl1dfV19.1mphbha",
+          "stopReason": "depth-limit",
+          "photographer": {
+            "provider": "artic",
+            "id": "40610",
+            "name": "Vincent van Gogh",
+            "profileUrl": null,
+            "avatarUrl": null,
+            "support": "api"
+          },
+          "providersAttempted": [
+            "artic"
+          ],
+          "providersFailed": [],
+          "allProvidersFailed": false
+        }
+      }
+    }
+  ]
+}

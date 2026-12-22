@@ -487,6 +487,37 @@ export async function fetchThumbnailColor(
 }
 
 /**
+ * Known-colour lookup with NO remote extraction (WS22): provider-
+ * supplied colour, isolate cache, then KV cache. Returns
+ * { hit, color, source }; `hit: true, color: null` means the
+ * colour is known-unknown (cached extraction failure, or no
+ * extractable thumbnail) and must not spend remote budget.
+ * Only a miss (`hit: false`) may launch a remote extraction,
+ * and only those launches count against the extraction budget.
+ */
+export async function lookupKnownColor(item, { env = null } = {}) {
+  const supplied = normalizeHexColor(item?.metadata?.dominantColor);
+  if (supplied) return { hit: true, color: supplied, source: "supplied" };
+  if (!item?.metadata || !item.id) {
+    return { hit: true, color: null, source: "unsupported" };
+  }
+  const isolateHit = isolateGet(item.id);
+  if (isolateHit !== undefined) {
+    return { hit: true, color: isolateHit, source: "isolate-cache" };
+  }
+  const kvHit = await getCachedJson(env, `color:v1:${item.id}`);
+  const kvColor = normalizeHexColor(kvHit?.color);
+  if (kvColor) {
+    isolateSet(item.id, kvColor);
+    return { hit: true, color: kvColor, source: "kv-cache" };
+  }
+  if (!thumbnailUrlFor(item)) {
+    return { hit: true, color: null, source: "unsupported" };
+  }
+  return { hit: false, color: null, source: null };
+}
+
+/**
  * Ensure item.metadata.dominantColor is a real colour or null,
  * extracting lazily when the provider did not supply one.
  * Cache order: provider field -> isolate Map -> KV (when bound;
@@ -497,29 +528,13 @@ export async function populateDominantColor(
   item,
   { env = null, fetchImpl = fetch, timeoutMs = null } = {},
 ) {
-  const supplied = normalizeHexColor(item?.metadata?.dominantColor);
-  if (supplied) {
-    item.metadata.dominantColor = supplied;
-    return supplied;
+  const known = await lookupKnownColor(item, { env });
+  if (known.hit) {
+    if (item?.metadata) item.metadata.dominantColor = known.color;
+    return known.color;
   }
-  if (!item?.metadata) return null;
   item.metadata.dominantColor = null;
-  if (!item.id) return null;
-
-  const isolateHit = isolateGet(item.id);
-  if (isolateHit !== undefined) {
-    item.metadata.dominantColor = isolateHit;
-    return isolateHit;
-  }
-
   const kvKey = `color:v1:${item.id}`;
-  const kvHit = await getCachedJson(env, kvKey);
-  const kvColor = normalizeHexColor(kvHit?.color);
-  if (kvColor) {
-    isolateSet(item.id, kvColor);
-    item.metadata.dominantColor = kvColor;
-    return kvColor;
-  }
 
   const thumbnailUrl = thumbnailUrlFor(item);
   const extracted = thumbnailUrl

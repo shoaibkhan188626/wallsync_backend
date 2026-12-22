@@ -479,7 +479,9 @@ test("endpoint: artic artist_id works, gate/licence applied, pagination honest",
         ctx,
       );
       const secondBody = await second.json();
-      assert.equal(secondBody.data.items.length, 4); // offset window: no skipped survivor
+      // 11 survivors total: page 2 carries the remaining 5,
+      // including the item that was page 1's hasMore sentinel.
+      assert.equal(secondBody.data.items.length, 5);
       assert.equal(secondBody.data.hasMore, false);
     },
   );
@@ -764,7 +766,7 @@ test("endpoint: smithsonian name search post-filtered, CC0 only (fixture)", asyn
   );
 });
 
-test("endpoint: provider failure is empty partial page with warning", async () => {
+test("endpoint: provider failure is empty provider-failure page with warning", async () => {
   const originalError = console.error;
   console.error = () => {};
   try {
@@ -781,7 +783,9 @@ test("endpoint: provider failure is empty partial page with warning", async () =
         const body = await response.json();
         assert.deepEqual(body.data.items, []);
         assert.equal(body.data.hasMore, false);
-        assert.equal(body.data.partial, true);
+        assert.equal(body.data.partial, undefined, "complete failure is not partial");
+        assert.equal(body.data.stopReason, "provider-failure");
+        assert.equal(body.data.allProvidersFailed, true);
         assert.deepEqual(body.data.providerWarnings, [
           { provider: "artic", message: "Provider request failed" },
         ]);
@@ -798,10 +802,13 @@ test("endpoint: provider failure is empty partial page with warning", async () =
 test("endpoint: cached page served from KV with photographer intact", async () => {
   const store = new Map();
   store.set(
-    "photographer:artic:40610:p1:s20",
+    "v6:photographer:artic:40610:p1:s20",
     JSON.stringify({
       items: [{ id: "artic_1" }],
       hasMore: true,
+      providersAttempted: ["artic"],
+      providersFailed: [],
+      allProvidersFailed: false,
       photographer: {
         provider: "artic",
         id: "40610",
@@ -834,6 +841,9 @@ test("endpoint: cached page served from KV with photographer intact", async () =
       assert.equal(body.data.items[0].id, "artic_1");
       assert.equal(body.data.photographer.name, "Vincent van Gogh");
       assert.equal(body.data.hasMore, true);
+      assert.deepEqual(body.meta.providersAttempted, ["artic"]);
+      assert.deepEqual(body.data.providersFailed, []);
+      assert.equal(body.meta.allProvidersFailed, false);
     },
   );
 });
