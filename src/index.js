@@ -33,6 +33,7 @@ import {
   getPhotographerWallpapers,
   getProviderAdapter,
 } from "./modules/providers/providerRegistry.js";
+import { getProviderAvailability } from "./modules/providers/adapters.js";
 
 const app = new Hono();
 const rateLimiter = createRateLimiter(RATE_LIMIT);
@@ -110,12 +111,21 @@ app.use("/v1/*", async (c, next) => {
 
 app.get("/health", (c) => jsonSuccess(c, { status: "ok" }));
 
-function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}) {
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = []) {
   const jobs = [
     setCachedJson(
       c.env,
       cacheKey,
-      { items, hasMore, ...extra, ...(partial ? { partial: true } : {}) },
+      {
+        items,
+        hasMore,
+        ...extra,
+        ...(partial ? { partial: true } : {}),
+        // Provider warnings are part of the cached page: a
+        // cached partial response must not lose them and look
+        // like a complete empty result.
+        ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
+      },
       // A partial page (aggregation deadline cut a provider or
       // colour extraction) or an empty page is cached only
       // briefly, so a degraded result does not stick for the
@@ -201,11 +211,18 @@ function toneColorKey({ tone, color }) {
 async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond }) {
   const cached = await getCachedJson(c.env, cacheKey);
   if (cached && (cached.items || cached.photographer)) {
-    return respond({ ...cached, errors: [], cached: true, page, pageSize });
+    return respond({
+      ...cached,
+      errors: cached.providerWarnings || [],
+      partial: Boolean(cached.partial),
+      cached: true,
+      page,
+      pageSize,
+    });
   }
   const { items, hasMore, errors = [], partial, extra = {} } = await loader();
   const isPartial = Boolean(partial) || errors.length > 0;
-  cacheAndStore(c, cacheKey, items, hasMore, ttl, isPartial, extra);
+  cacheAndStore(c, cacheKey, items, hasMore, ttl, isPartial, extra, errors);
   return respond({
     items,
     hasMore,
@@ -373,6 +390,9 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => {
 app.get("/v1/config", (c) =>
   jsonSuccess(c, {
     providers: ["all", ...SUPPORTED_PROVIDERS],
+    // Dynamic availability: unconfigured providers (missing API
+    // key) are enabled:false so the app stops offering them.
+    providerDetails: getProviderAvailability(c.env),
     categories: ["all", ...WALLPAPER_CATEGORIES],
     tones: TONES,
     colors: COLOR_FILTERS,

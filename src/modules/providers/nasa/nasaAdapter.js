@@ -1,4 +1,4 @@
-import { normalizeLicense } from "../../licensing/licenseMapper.js";
+import { nasaItemLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
 import {
   createProvider,
@@ -102,7 +102,7 @@ export function mapNasaItem(item, categoryHint = null, categoryFromQuery = false
       attributionUrl: `https://images.nasa.gov/details/${encodeURIComponent(data.nasa_id)}`,
       downloadUrl: originalUrl,
     },
-    license: normalizeLicense({ provider: "nasa" }),
+    license: nasaItemLicense(data),
     metadata: {
       title: data.title || `NASA ${data.nasa_id}`,
       categories: extractCategories(tags, categoryHint, { explicitFromQuery: categoryFromQuery }),

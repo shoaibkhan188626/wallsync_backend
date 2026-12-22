@@ -44,9 +44,9 @@ import { normalizeHexColor, rgbToHex } from "./colorMath.js";
  */
 
 export const EXTRACTION_TIMEOUT_MS = 3000;
-export const MAX_THUMBNAIL_BYTES = 512 * 1024;
-export const MAX_THUMBNAIL_PIXELS = 2_000_000;
-export const MAX_THUMBNAIL_DIMENSION = 4096;
+export const MAX_THUMBNAIL_BYTES = 256 * 1024;
+export const MAX_THUMBNAIL_PIXELS = 1_000_000;
+export const MAX_THUMBNAIL_DIMENSION = 2048;
 
 const ISOLATE_CACHE_MAX = 500;
 const ISOLATE_SUCCESS_TTL_MS = 24 * 60 * 60 * 1000;

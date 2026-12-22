@@ -16,8 +16,8 @@ export const MAX_PER_PROVIDER_FILTERED = 30;
 // Provider-supplied colours (Unsplash) do not count against it.
 // Extraction stops early once a page plus one extra match is in
 // hand, so common filters examine far fewer than the cap.
-export const MAX_COLOR_EXTRACTIONS = 64;
-export const COLOR_EXTRACTION_CONCURRENCY = 8;
+export const MAX_COLOR_EXTRACTIONS = 24;
+export const COLOR_EXTRACTION_CONCURRENCY = 4;
 
 /**
  * Extract colours in pool order (bounded concurrency, continuous:

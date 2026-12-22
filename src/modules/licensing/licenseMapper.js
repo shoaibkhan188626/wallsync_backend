@@ -81,13 +81,44 @@ function toCatalogKey(rawLicense, rawVersion) {
   return slug;
 }
 
+const NASA_THIRD_PARTY_MARKERS = [
+  /\bcopyright\b/i, /©/, /all rights reserved/i,
+  /used with permission/i, /\bESA\b/, /\bESO\b/,
+  /Hubble Heritage/i, /\bSTScI\b/, /\bAURA\b/,
+  /credit:\s*(?!NASA\b)[A-Z]/,
+];
+
+/**
+ * NASA items are NOT blanket public domain: some assets are
+ * third-party (ESA/ESO/STScI, contractor or press imagery) with
+ * their own rights. Verify per item: a NASA id and center must
+ * be present, and no copyright/third-party marker may appear in
+ * the credit/description fields. Anything else fails closed.
+ */
+export function nasaItemLicense(data) {
+  if (!data?.nasa_id || !String(data.center || "").trim()) return null;
+  const text = [data.photographer, data.secondary_creator, data.description, data.title]
+    .filter(Boolean).join(" ");
+  if (NASA_THIRD_PARTY_MARKERS.some((re) => re.test(text))) return null;
+  return {
+    ...LICENSE_CATALOG.nasa,
+    attributionRequired: Boolean(String(data.photographer || "").trim()),
+    verifiedAt: new Date().toISOString(),
+  };
+}
+
 export function normalizeLicense({
   provider,
   rawLicense,
   rawVersion,
   rawLicenseUrl,
 } = {}) {
-  if (provider === "nasa" || provider === "unsplash") {
+  if (provider === "nasa") {
+    // No blanket NASA public-domain claim; callers must pass the
+    // item payload through nasaItemLicense().
+    return null;
+  }
+  if (provider === "unsplash") {
     return {
       ...LICENSE_CATALOG[provider],
       verifiedAt: new Date().toISOString(),

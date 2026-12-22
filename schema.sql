@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS wallpapers (
     tags TEXT NOT NULL DEFAULT '[]',
     moderation_status TEXT NOT NULL DEFAULT 'pending',
     quality_score REAL DEFAULT 0,
+    metadata_json TEXT, -- dominantColor/photographerInfo/sourceUrl/classification/licence flags
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(provider, external_id)
 );

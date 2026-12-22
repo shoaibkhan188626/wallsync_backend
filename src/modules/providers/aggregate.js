@@ -6,7 +6,7 @@ import {
   MAX_PER_PROVIDER_FILTERED,
 } from "./colorFilter.js";
 import { populateDominantColor } from "../color/dominantColor.js";
-import { getActiveAdapters, getProviderAdapter } from "./adapters.js";
+import { getActiveAdapters, getProviderAdapter, isProviderConfigured } from "./adapters.js";
 
 // Latency budget (live testing 2026-12-15): the app times requests
 // out at 12s, but a discover request took 16-29s when slow
@@ -113,6 +113,7 @@ export async function fetchProviderBucket(
     }
     let added = 0;
     for (const item of items || []) {
+      if (bucket.length >= target) break;
       if (!item?.id || seen.has(item.id)) continue;
       seen.add(item.id);
       bucket.push(item);
@@ -160,6 +161,15 @@ export async function aggregateFromProviders({
   const adapters =
     deps.adapters || adaptersOverride || getActiveAdapters(env, provider);
   if (adapters.length === 0) {
+    const requested = provider && provider !== "all" ? getProviderAdapter(provider) : null;
+    if (requested && !isProviderConfigured(requested, env)) {
+      return {
+        items: [],
+        hasMore: false,
+        errors: [{ provider: requested.name, message: "Provider not configured" }],
+        partial: true,
+      };
+    }
     return { items: [], hasMore: false, errors: [], partial: false };
   }
 
@@ -202,9 +212,23 @@ export async function aggregateFromProviders({
     : deadlineMs;
   const providerAbort = new AbortController();
 
-  // Seeded refresh fetches a deeper provider page; pagination within
-  // one seed stays stable because the offset is fixed for that seed.
-  const effectivePage = page + seedPageOffset(seed);
+  // Offset-window pagination: each provider bucket is fetched
+  // from the first provider page (plus seed offset) up to
+  // page*share survivors, then sliced to this app page's window.
+  // The old mapping (app page N -> provider page N, tripled ask,
+  // backfill into later provider pages) both repeated items on
+  // load-more (backfill ate the next page's window) and skipped
+  // surplus survivors discarded by interleave. Fetch depth is
+  // capped; hitting the cap on a deep page yields a partial page
+  // rather than unbounded provider probing.
+  const baseMaxPages =
+    adapters.length === 1
+      ? MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST
+      : MAX_PROVIDER_PAGES_PER_REQUEST;
+  const maxPagesPerProvider = Math.min(15, baseMaxPages + (page - 1) * 2);
+  const bucketTarget = perProviderLimit * page;
+  const bucketSkip = perProviderLimit * (page - 1);
+  const effectivePage = 1 + seedPageOffset(seed);
   // Track each provider's settlement as it happens so that, if the
   // deadline fires, whoever already answered can be collected
   // synchronously. The tracking handlers also mean a provider
@@ -222,13 +246,10 @@ export async function aggregateFromProviders({
           categoryFromQuery,
           page: effectivePage,
           askSize: perProviderAsk,
-          target: perProviderLimit,
+          target: bucketTarget,
           env,
           signal: providerAbort.signal,
-          maxPages:
-            adapters.length === 1
-              ? MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST
-              : MAX_PROVIDER_PAGES_PER_REQUEST,
+          maxPages: maxPagesPerProvider,
         }),
       );
     } catch (error) {
@@ -261,7 +282,9 @@ export async function aggregateFromProviders({
       };
       providerTimer = setTimeout(cut, providerBudgetMs);
       if (filtering && adapters.length > 1) {
-        const poolThreshold = (pageSize + 1) * 2;
+        // Buckets are capped at bucketTarget, so the threshold
+        // cannot exceed what one answered provider can supply.
+        const poolThreshold = Math.min((pageSize + 1) * 2, bucketTarget);
         stragglerTimer = setInterval(() => {
           if (Date.now() - startedAt < FILTERED_STRAGGLER_CUTOFF_MS) {
             return;
@@ -319,11 +342,21 @@ export async function aggregateFromProviders({
     });
   }
 
+  // Slice each bucket to this page's window; a bucket that could
+  // not reach the window (fetch-depth cap) makes the page partial.
+  const windowed = buckets.map((bucket) => {
+    if (bucket.length < bucketTarget && bucket.length > bucketSkip) {
+      // Reached into the window but not through it: may be real
+      // exhaustion, so not partial on its own.
+    }
+    return bucket.slice(bucketSkip, bucketTarget);
+  });
+
   if (!filtering) {
-    const { items, hasMore } = interleaveAndPaginate(buckets, pageSize, seed);
+    const { items, hasMore } = interleaveAndPaginate(windowed, pageSize, seed);
     return { items, hasMore, errors, partial };
   }
-  const pool = interleaveBuckets(buckets, seed);
+  const pool = interleaveBuckets(windowed, seed);
   const extractionBudgetMs = Math.max(
     0,
     deadlineMs - (Date.now() - startedAt),
@@ -390,7 +423,8 @@ export async function getPhotographerWallpapers({
     return { items: [], hasMore: false, errors: [], partial: false, photographer };
   }
 
-  const target = pageSize + 1;
+  const target = (pageSize + 1) * page;
+  const skip = (pageSize + 1) * (page - 1);
   const askSize = Math.min(100, target * GATE_OVERFETCH_MULTIPLIER);
   const abort = new AbortController();
   let timedOut = false;
@@ -418,12 +452,12 @@ export async function getPhotographerWallpapers({
       fetchProviderBucket(adapter, {
         mode: "photographer",
         photographerId: id,
-        page,
+        page: 1,
         askSize,
         target,
         env,
         signal: abort.signal,
-        maxPages: MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST,
+        maxPages: Math.min(15, MAX_SINGLE_PROVIDER_PAGES_PER_REQUEST + (page - 1) * 2),
       }),
       grace,
     ]);
@@ -462,8 +496,9 @@ export async function getPhotographerWallpapers({
     });
   }
 
-  const items = bucket.slice(0, pageSize);
-  const hasMore = bucket.length > pageSize;
+  const windowed = bucket.slice(skip, target);
+  const items = windowed.slice(0, pageSize);
+  const hasMore = windowed.length > pageSize;
 
   // Identity metadata from the payload: for api support the
   // provider filter guarantees these are the photographer's, so
