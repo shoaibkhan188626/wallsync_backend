@@ -395,8 +395,8 @@ test("filtered straggler cut preserves extraction budget", async () => {
     },
   });
   const elapsed = Date.now() - started;
-  // Cut at the ~2s straggler point, not the 4s provider budget.
-  assert.ok(elapsed >= 1900 && elapsed < 3500, `elapsed ${elapsed}ms`);
+  // Cut at the ~1.5s straggler point, not the 3s provider budget.
+  assert.ok(elapsed >= 1400 && elapsed < 2800, `elapsed ${elapsed}ms`);
   assert.equal(result.items.length, 20);
   assert.equal(result.partial, true);
   assert.deepEqual(result.errors, [
@@ -404,8 +404,8 @@ test("filtered straggler cut preserves extraction budget", async () => {
   ]);
 });
 
-test("default aggregation deadline is ~6s", () => {
-  assert.equal(AGGREGATION_DEADLINE_MS, 6000);
+test("default aggregation deadline is ~4.5s", () => {
+  assert.equal(AGGREGATION_DEADLINE_MS, 4500);
 });
 
 function solidJpeg(r, g, b) {

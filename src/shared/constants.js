@@ -43,5 +43,16 @@ export const CACHE_TTL_SECONDS = {
   EMPTY: 120, // short TTL so no-result searches do not hammer providers
 };
 
+// Stale-while-revalidate window for COMPLETE cached pages: past
+// the fresh TTL a page is still served instantly while one
+// coalesced background refresh revalidates it, instead of the
+// first request after expiry paying full provider latency.
+// Degraded/partial/empty pages never stale-serve — they keep the
+// short EMPTY TTL and revalidate in the foreground.
+export const CACHE_STALE_SECONDS = {
+  FEED: 3600,
+  SEARCH: 1800,
+};
+
 export const USER_AGENT =
   "WallSync-API/1.0 (+https://github.com/shoaibkhan188626/wallsync_backend)";

@@ -17,8 +17,8 @@ licence-checked feed for the WallSync app.
 | `GET /v1/wallpapers/:provider/:id` | One catalogued wallpaper by external id (404 if never seen) |
 | `POST /v1/wallpapers/:provider/download` | Download tracking (provider-dependent) |
 
-GET responses carry `Cache-Control: public, max-age=60,
-stale-while-revalidate=300` and a content `ETag` (304 on
+GET responses carry `Cache-Control: public, max-age=300,
+stale-while-revalidate=900` and a content `ETag` (304 on
 `If-None-Match`); partial and all-providers-failed pages get
 only `max-age=15`, matching their short KV cache TTL, so a
 degraded page is never served as complete for long.
@@ -115,14 +115,22 @@ returned as a partial page, not dropped. Errors: `{ ok: false, error: { code, me
 
 `provider` selects a single provider (`all` = every configured
 provider) and composes with `category`/`seed`/`tone`/`color`; it is
-part of the cache key. Aggregation has a ~6s overall deadline:
+part of the cache key. Aggregation has a ~4.5s overall deadline:
 providers that have not answered by the cutoff are dropped (fetch
 aborted) and colour extraction classifies what fits in the
 remaining budget, so a slow provider yields an honest partial page
 — `meta.partial: true`, `meta.providerWarnings` naming dropped
 providers, cached only briefly — instead of blowing the app's
-request timeout. Provider fetches retry once on 429/5xx only,
-never on timeout. NASA items serve the payload's canonical
+request timeout. Once a full page is already in hand, slow
+stragglers are cut early (~2.5s unfiltered, ~1.5s filtered) and
+resume via the cursor on the next page. Complete cached pages
+stale-while-revalidate (feed fresh 900s + stale 3600s, search
+600s + 1800s; `meta.stale: true` while one coalesced background
+refresh runs; degraded pages never stale-serve), and concurrent
+identical cache misses share one aggregation. Provider fetches
+retry once on 5xx and on a short-Retry-After 429 only, never on
+timeout; a longer 429 starts an isolate-local provider cooldown
+(fail fast as a partial page) instead of retrying into the limit. NASA items serve the payload's canonical
 (~orig) rendition as `originalUrl`/`downloadUrl` and ~medium as
 `previewUrl`.
 
@@ -141,7 +149,7 @@ takes that `id` back (URL-encoded) and returns
 `data: { items, page, pageSize, hasMore, nextCursor, stopReason, photographer }`
 (pagination and photographer mirrored in `meta`), through the same
 continuation cursor, quality gate,
-licence fail-closed rules, backfill and ~6s deadline as the feeds.
+licence fail-closed rules, backfill and ~4.5s deadline as the feeds.
 Unknown provider is a 400; an unsupported identity is a 200 empty
 page with `support: "unsupported"`.
 
@@ -343,8 +351,8 @@ repo's `.gitignore` blocks `*.keystore` / `*.jks` as a backstop).
 ## Architecture notes
 
 - `src/modules/providers/createProvider.js` — adapter factory:
-  shared `fetchJson` (timeout, one retry on 429/5xx, capped
-  Retry-After) and `buildWallpaper` (candidate shape + quality gate).
+  shared `fetchJson` (timeout, one retry on 5xx/short 429,
+  429 cooldown fail-fast) and `buildWallpaper` (candidate shape + quality gate).
   Each adapter declares only URL building, item extraction, mapping,
   and genuine overrides.
 - Live proxy vs scheduled ingestion: currently live aggregation with
