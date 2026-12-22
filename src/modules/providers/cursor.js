@@ -38,12 +38,16 @@
 // forger's own feed, and every field is validated and capped.
 
 export const CURSOR_VERSION = 1;
-// Single source of truth for the wire limit: validation and
-// /v1/config import this value, and minting never emits a
-// cursor longer than it (see the server-side token fallback
-// below). Clients must treat any nextCursor up to this length
-// as opaque and pass it back unchanged.
-export const MAX_CURSOR_LENGTH = 32768;
+// Single source of truth for the inline/wire limit (WS33):
+// validation and /v1/config import this value, and minting
+// never emits a cursor longer than it. Continuation state
+// that would encode past 8KB inline is stored whole
+// server-side (KV) behind a short opaque token cursor —
+// seen hashes are never shed to squeeze state inline (WS34).
+// Clients must treat any nextCursor up to this length as
+// opaque and pass it back unchanged.
+export const MAX_CURSOR_LENGTH = 8192;
+export const INLINE_CURSOR_MAX_LENGTH = MAX_CURSOR_LENGTH;
 // How long a server-side continuation state (token cursor)
 // stays resolvable. Longer than any feed cache TTL, so a
 // cached first page's cursor outlives the cache entry.
@@ -51,7 +55,10 @@ export const CURSOR_STATE_TTL_SECONDS = 3600;
 const MAX_PROVIDERS = 16;
 const MAX_QUEUE_PER_PROVIDER = 1000;
 const MAX_SKIP_PER_PROVIDER = 2000;
-const MAX_SEEN_HASHES = 1000;
+// Seen hashes ride the KV token state whole when inline
+// would overflow, so this cap only bounds abuse/corruption,
+// not normal feed depth (2 hashes per shown item).
+const MAX_SEEN_HASHES = 100000;
 const MAX_ID_LENGTH = 256;
 
 export class InvalidCursorError extends Error {
@@ -59,6 +66,33 @@ export class InvalidCursorError extends Error {
     super(message);
     this.name = "InvalidCursorError";
     this.code = code;
+    // Explicit recoverable restart signal (WS35): the client
+    // must discard this cursor and restart the feed from
+    // page 1 — never silently continue or append with it.
+    this.recoverable = true;
+    this.restart = true;
+    this.retryable = false;
+    this.action = "restart-feed";
+  }
+}
+
+/**
+ * The server-side cursor store (KV) could not be read
+ * (WS38). Distinct from expiry: the cursor may still be
+ * valid, so the client must keep it and retry the same
+ * request — restarting would silently lose its place.
+ * Routes surface this as 503, never as an empty page.
+ */
+export class CursorStoreUnavailableError extends Error {
+  constructor(message = "cursor store temporarily unavailable; retry the same request") {
+    super(message);
+    this.name = "CursorStoreUnavailableError";
+    this.code = "CURSOR_STORE_UNAVAILABLE";
+    this.status = 503;
+    this.recoverable = true;
+    this.restart = false;
+    this.retryable = true;
+    this.action = "retry";
   }
 }
 
@@ -148,7 +182,7 @@ export function encodeCursor(state) {
 
 /**
  * Server-side token cursor: when the full continuation state
- * would exceed MAX_CURSOR_LENGTH on the wire, the state is
+ * would exceed the 8KB inline limit, the whole state is
  * stored server-side (KV) under an unguessable token and the
  * client carries only this short reference. Same v1 shape, so
  * existing client validation (pattern + length) accepts it.

@@ -25,6 +25,10 @@ import { fileURLToPath } from "node:url";
 import jpeg from "jpeg-js";
 import app from "../src/index.js";
 import { clearIsolateColorCache } from "../src/modules/color/dominantColor.js";
+import {
+  cursorFingerprint,
+  encodeTokenCursor,
+} from "../src/modules/providers/cursor.js";
 
 const NORMALIZED_TIMESTAMP = "2026-01-01T00:00:00.000Z";
 
@@ -238,9 +242,70 @@ export async function generateContractFixtures() {
       const response = await request(pathname, {}, ctx);
       fixtures["oversized-cursor-error"] = fixture(
         "oversized-cursor-error",
-        "Cursor longer than limits.maxCursorLength (32768, advertised by /v1/config) is a 400 with the distinct CURSOR_TOO_LARGE code, not INVALID_CURSOR.",
+        "Cursor longer than limits.maxCursorLength (8192 inline limit, advertised by /v1/config) is a 400 with the distinct CURSOR_TOO_LARGE code, not INVALID_CURSOR, with a recoverable restart signal in error.details.",
         [pathname],
         [response],
+      );
+    }
+
+    // Complete provider failure: every provider down, nothing
+    // collected — explicit failure, not progress/partial.
+    {
+      const kv = fakeKv();
+      const { ctx, flush } = recordingCtx();
+      globalThis.fetch = async () =>
+        jsonResponse({ error: "upstream down" }, 500);
+      const pathname = "/v1/discover?provider=artic&pageSize=20";
+      const response = await request(pathname, kv.env, ctx);
+      await flush();
+      fixtures["all-providers-failed"] = fixture(
+        "all-providers-failed",
+        "Every attempted provider failed outright and nothing was collected: data empty, allProvidersFailed:true, stopReason:'provider-failure', hasMore:false, nextCursor:null and NO partial flag — a failure to retry with the same request, not progress or a partial success.",
+        [pathname],
+        [response],
+      );
+    }
+
+    // Expired token cursor vs KV read failure: restart signal
+    // (400 CURSOR_EXPIRED) vs retry signal (503
+    // CURSOR_STORE_UNAVAILABLE, keep the cursor).
+    {
+      const fingerprint = cursorFingerprint({
+        mode: "popular", provider: "artic", pageSize: 20,
+      });
+      const cursor = encodeTokenCursor({
+        token: "0123456789abcdef0123456789abcdef",
+        fingerprint,
+        seg: 2,
+      });
+      const pathname =
+        `/v1/discover?provider=artic&cursor=${encodeURIComponent(cursor)}`;
+      globalThis.fetch = async () => {
+        throw new Error("cursor errors must be rejected before providers");
+      };
+      const expiredKv = fakeKv();
+      const expiredCtx = recordingCtx();
+      const expired = await request(pathname, expiredKv.env, expiredCtx.ctx);
+      fixtures["cursor-expired"] = fixture(
+        "cursor-expired",
+        "Server-side token cursor whose KV state has expired: 400 CURSOR_EXPIRED with error.details {recoverable:true, restart:true, retryable:false, action:'restart-feed'} — discard the cursor and restart from page 1, never silently continue.",
+        [pathname],
+        [expired],
+      );
+
+      const failingKvEnv = {
+        CACHE: {
+          get: async () => { throw new Error("KV unavailable"); },
+          put: async () => {},
+        },
+      };
+      const failingCtx = recordingCtx();
+      const unavailable = await request(pathname, failingKvEnv, failingCtx.ctx);
+      fixtures["cursor-store-unavailable"] = fixture(
+        "cursor-store-unavailable",
+        "KV read failure resolving a token cursor: 503 CURSOR_STORE_UNAVAILABLE with error.details {recoverable:true, restart:false, retryable:true, action:'retry'} — keep the cursor and retry the same request; not expiry, not an empty page, not a restart.",
+        [pathname],
+        [unavailable],
       );
     }
 

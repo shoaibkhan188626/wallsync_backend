@@ -1,0 +1,33 @@
+{
+  "scenario": "cursor-expired",
+  "description": "Server-side token cursor whose KV state has expired: 400 CURSOR_EXPIRED with error.details {recoverable:true, restart:true, retryable:false, action:'restart-feed'} — discard the cursor and restart from page 1, never silently continue.",
+  "generatedBy": "scripts/generate-contract-fixtures.mjs",
+  "normalizedFields": [
+    "meta.timestamp",
+    "license.verifiedAt"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/v1/discover?provider=artic&cursor=v1.eyJ2IjoxLCJ0IjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJmcCI6IjE4ZGJxZWQiLCJzZWciOjJ9.mdk5ss"
+    }
+  ],
+  "responses": [
+    {
+      "status": 400,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "CURSOR_EXPIRED",
+          "message": "cursor has expired; restart the feed",
+          "details": {
+            "recoverable": true,
+            "restart": true,
+            "retryable": false,
+            "action": "restart-feed"
+          }
+        }
+      }
+    }
+  ]
+}

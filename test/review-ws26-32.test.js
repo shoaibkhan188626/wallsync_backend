@@ -117,7 +117,7 @@ test("config advertises the backend cursor limit (single source)", async () => {
   const { ctx } = recordingCtx();
   const response = await app.request("/v1/config", {}, {}, ctx);
   const body = await response.json();
-  assert.equal(MAX_CURSOR_LENGTH, 32768);
+  assert.equal(MAX_CURSOR_LENGTH, 8192);
   assert.equal(body.data.limits.maxCursorLength, MAX_CURSOR_LENGTH);
   assert.ok(body.data.limits.cursorStateTtlSeconds > 0);
 });
@@ -149,8 +149,8 @@ test("oversized cursor: distinct CURSOR_TOO_LARGE everywhere", async () => {
 });
 
 // Huge deferred state: 8 providers, known-dark matched items
-// with long ids, pageSize 40 — deferred queue alone exceeds
-// the wire limit even after shedding seen hashes.
+// with long ids, pageSize 40 — deferred queue alone far
+// exceeds the 8KB inline limit.
 function hugeStateAdapters() {
   return ["a", "b", "c", "d", "e", "f", "g", "h"].map((name) =>
     paging(name, 500, (n) => ({
@@ -220,7 +220,7 @@ test("minting without KV: explicit cursor-too-large stop, no over-limit cursor",
 
 // --- (4) empty budget/deadline advance ---------------------------------
 
-test("empty deadline page advances via cursor and recovers", async () => {
+test("empty deadline page (complete failure) does not advance; retry recovers", async () => {
   let hang = true;
   const adapter = {
     name: "hangonce",
@@ -243,17 +243,22 @@ test("empty deadline page advances via cursor and recovers", async () => {
     deadlineMs: 150, adaptersOverride: [adapter],
   }));
   assert.deepEqual(first.items, []);
-  assert.equal(first.stopReason, "deadline");
-  assert.equal(first.partial, true);
-  assert.equal(first.hasMore, true, "empty deadline page must not stick append");
-  assert.equal(typeof first.nextCursor, "string");
-  assert.ok(first.nextCursor.length <= MAX_CURSOR_LENGTH);
+  // WS36 supersedes the old empty-deadline advance: every
+  // provider failed outright, so this is provider-failure —
+  // not progress, not partial, no cursor, no segment advance.
+  assert.equal(first.stopReason, "provider-failure");
+  assert.equal(first.partial, false);
+  assert.equal(first.allProvidersFailed, true);
+  assert.equal(first.hasMore, false);
+  assert.equal(first.nextCursor, null);
+  assert.equal(first.page, 1);
 
+  // Retry the same request (same page, no cursor) recovers.
   const second = await aggregateFromProviders({
     env: {}, mode: "popular", provider: "hangonce", pageSize: 20,
-    cursor: first.nextCursor, adaptersOverride: [adapter],
+    adaptersOverride: [adapter],
   });
-  assert.equal(second.page, 2, "segment advanced");
+  assert.equal(second.page, 1, "retry serves the same segment");
   assert.equal(second.items.length, 20);
   assert.deepEqual(ids(second), Array.from({ length: 20 }, (_, i) => `hangonce_${i + 1}`));
 });
@@ -461,7 +466,7 @@ test("cache: complete result upgrades a cached partial entry", async () => {
       assert.equal(body.meta.partial, undefined);
       assert.equal(body.data.length, 6);
       const stored = JSON.parse(kv.store.get(key));
-      assert.equal(stored.partial, undefined, "partial upgraded to complete");
+      assert.equal(stored.partial, false, "partial upgraded to complete (exact flag stored)");
       assert.equal(stored.items.length, 6);
       const feedPut = kv.puts.find((put) => put.key === key);
       assert.equal(feedPut.ttlSeconds, 900, "complete page gets full feed TTL");

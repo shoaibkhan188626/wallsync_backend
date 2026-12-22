@@ -1,0 +1,33 @@
+{
+  "scenario": "cursor-store-unavailable",
+  "description": "KV read failure resolving a token cursor: 503 CURSOR_STORE_UNAVAILABLE with error.details {recoverable:true, restart:false, retryable:true, action:'retry'} — keep the cursor and retry the same request; not expiry, not an empty page, not a restart.",
+  "generatedBy": "scripts/generate-contract-fixtures.mjs",
+  "normalizedFields": [
+    "meta.timestamp",
+    "license.verifiedAt"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/v1/discover?provider=artic&cursor=v1.eyJ2IjoxLCJ0IjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJmcCI6IjE4ZGJxZWQiLCJzZWciOjJ9.mdk5ss"
+    }
+  ],
+  "responses": [
+    {
+      "status": 503,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "CURSOR_STORE_UNAVAILABLE",
+          "message": "cursor store temporarily unavailable; retry the same request",
+          "details": {
+            "recoverable": true,
+            "restart": false,
+            "retryable": true,
+            "action": "retry"
+          }
+        }
+      }
+    }
+  ]
+}

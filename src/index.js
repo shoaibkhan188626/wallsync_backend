@@ -8,6 +8,7 @@ import {
 import { TONES, COLOR_FILTERS } from "./modules/color/colorMath.js";
 import {
   CURSOR_STATE_TTL_SECONDS,
+  INLINE_CURSOR_MAX_LENGTH,
   MAX_CURSOR_LENGTH,
 } from "./modules/providers/cursor.js";
 import {
@@ -27,6 +28,7 @@ import {
 import { createRateLimiter, RATE_LIMIT } from "./shared/rateLimit.js";
 import {
   getCachedJson,
+  getCachedJsonStrict,
   setCachedJson,
 } from "./infrastructure/cache/kvCache.js";
 import {
@@ -104,8 +106,13 @@ app.use("/v1/*", async (c, next) => {
   );
   // A partial page is not a complete page: shared caches get
   // only a brief lifetime for it, matching the short KV TTL,
-  // so a degraded result cannot stick as if complete.
-  if (body.includes('"partial":true')) {
+  // so a degraded result cannot stick as if complete. A
+  // complete provider failure is not partial (WS36) but is
+  // just as degraded for shared-cache purposes.
+  if (
+    body.includes('"partial":true') ||
+    body.includes('"allProvidersFailed":true')
+  ) {
     c.header(
       "Cache-Control",
       "public, max-age=15, stale-while-revalidate=60",
@@ -137,21 +144,45 @@ function providerMeta({ providersAttempted, providersFailed, allProvidersFailed 
   };
 }
 
-function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}, storeCache = true) {
-  // Cache-partial semantics: a partial/short/empty page is
-  // cached only briefly (EMPTY TTL), with its warnings and
-  // partial flag preserved so it is never served as complete;
-  // and it never overwrites a complete cached page for the
-  // same key (concurrent misses can finish out of order — a
-  // slow degraded result must not downgrade a good page).
-  // A complete page always upgrades a cached partial.
-  const degraded = partial || items.length === 0;
+/**
+ * The one partial derivation, shared by fresh and cached
+ * responses (WS37) so a page never changes its partial flag
+ * by being served from cache:
+ *  - complete provider failure (all attempted failed, no
+ *    items) is NOT partial — it is a failure, not a partial
+ *    success (WS36);
+ *  - otherwise a page is partial when aggregation flagged it
+ *    or it carries provider warnings.
+ * Short/empty/stopReason affect only the cache TTL
+ * (shortTtl), never the reported partial flag.
+ */
+function derivePartial({ partial, errors = [], items = [], allProvidersFailed = false }) {
+  if (allProvidersFailed && items.length === 0) return false;
+  return Boolean(partial) || errors.length > 0;
+}
+
+function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false, extra = {}, errors = [], contract = {}, storeCache = true, shortTtl = false) {
+  // Cache-partial semantics: a partial/short/empty/failed
+  // page is cached only briefly (EMPTY TTL), with its
+  // warnings, provider contract and exact partial flag
+  // preserved so it is never served as complete (or, for a
+  // complete failure, as partial); and a degraded result
+  // never overwrites a complete cached page for the same
+  // key (concurrent misses can finish out of order — a slow
+  // degraded result must not downgrade a good page). A
+  // complete page always upgrades a cached partial.
+  const degraded = shortTtl || partial || items.length === 0;
   const store = async () => {
     if (degraded) {
-      const existing = await getCachedJson(c.env, cacheKey);
+      // Strict read: if the existing entry cannot be read we
+      // cannot prove overwriting is safe, so the background
+      // store fails closed (logged by the waitUntil catch)
+      // instead of downgrading a possibly-complete page.
+      const existing = await getCachedJsonStrict(c.env, cacheKey);
       const existingComplete =
         existing?.items?.length > 0 &&
-        !existing.partial &&
+        existing.partial !== true &&
+        !existing.allProvidersFailed &&
         !(existing.providerWarnings?.length > 0);
       if (existingComplete) return;
     }
@@ -162,17 +193,20 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
         items,
         hasMore,
         ...extra,
-        ...(partial ? { partial: true } : {}),
+        // Exact reported flag, stored even when false: the
+        // cached response must derive the same partial value
+        // as the fresh one (WS37).
+        partial: Boolean(partial),
         // Provider warnings are part of the cached page: a
-        // cached partial response must not lose them and look
-        // like a complete empty result.
+        // cached partial/failed response must not lose them
+        // and look like a complete empty result.
         ...(errors?.length > 0 ? { providerWarnings: errors } : {}),
         // The provider contract is part of the cached page too:
         // a cached all-providers-failed page must not come back
         // looking like an honest empty result.
         ...providerMeta(contract),
       },
-      items.length > 0 && !partial ? ttlSeconds : CACHE_TTL_SECONDS.EMPTY,
+      degraded ? CACHE_TTL_SECONDS.EMPTY : ttlSeconds,
     );
   };
   const jobs = storeCache ? [store()] : [];
@@ -266,16 +300,26 @@ function toneColorKey({ tone, color }) {
  * report cached: true.
  */
 async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, bypassCache = false }) {
+  // Page cache is opportunistic: a KV read failure is a miss
+  // and the loader serves fresh provider data — never an
+  // empty page or a restart. (Authoritative cursor state is
+  // the strict read: its failure is a 503, see WS38.)
   const cached = bypassCache ? null : await getCachedJson(c.env, cacheKey);
   if (cached && (cached.items || cached.photographer)) {
     return respond({
       ...cached,
       errors: cached.providerWarnings || [],
-      // Warnings imply partial even for entries stored before
-      // the flag was recorded: never serve them as complete.
-      partial:
-        Boolean(cached.partial) ||
-        (cached.providerWarnings?.length ?? 0) > 0,
+      // Same derivation as fresh (WS37). Entries stored
+      // before the exact flag was recorded have no partial
+      // field; derivePartial's warning rule covers them,
+      // including all-failed entries stored as partial:true
+      // by older code (complete failure is not partial).
+      partial: derivePartial({
+        partial: cached.partial,
+        errors: cached.providerWarnings || [],
+        items: cached.items || [],
+        allProvidersFailed: Boolean(cached.allProvidersFailed),
+      }),
       cached: true,
       page: cached.page ?? page,
       pageSize,
@@ -292,20 +336,32 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, b
     page: resultPage,
     ...contract
   } = await loader();
-  const isPartial = Boolean(partial) || errors.length > 0;
+  const isPartial = derivePartial({
+    partial,
+    errors,
+    items,
+    allProvidersFailed: Boolean(contract.allProvidersFailed),
+  });
   const continuation = {
     nextCursor,
     stopReason,
     page: resultPage ?? page,
   };
-  // A short page that stopped for depth/deadline/budget is not
-  // exhaustive: cache it only briefly even when it is not
-  // flagged partial (depth-limit), so it does not stick.
-  const cachePartial =
-    isPartial || (stopReason !== "exhausted" && items.length < pageSize);
+  // Short TTL is a caching decision only, kept separate from
+  // the reported partial flag (WS37): a short page that
+  // stopped for depth/deadline/budget is not exhaustive, and
+  // an empty/failed page must not stick — cache all of those
+  // briefly even when partial is false (depth-limit short
+  // page, complete provider failure).
+  const shortTtl =
+    isPartial ||
+    items.length === 0 ||
+    Boolean(contract.allProvidersFailed) ||
+    (stopReason !== "exhausted" && items.length < pageSize);
   cacheAndStore(
-    c, cacheKey, items, hasMore, ttl, cachePartial,
+    c, cacheKey, items, hasMore, ttl, isPartial,
     { ...extra, ...continuation, pageSize }, errors, contract, !bypassCache,
+    shortTtl,
   );
   return respond({
     items,
@@ -320,9 +376,27 @@ async function cachedFeed(c, { cacheKey, ttl, page, pageSize, loader, respond, b
   });
 }
 
+// Recoverable restart signal for cursor errors (WS35): the
+// client discards the cursor and restarts from page 1.
+const CURSOR_RESTART_DETAILS = {
+  recoverable: true,
+  restart: true,
+  retryable: false,
+  action: "restart-feed",
+};
+
+function cursorValidationError(c, error) {
+  return jsonError(c, error.code, error.message, 400, CURSOR_RESTART_DETAILS);
+}
+
 // Aggregation validates the cursor checksum/fingerprint; a
-// malformed or foreign cursor is a 400, never a silent restart
-// from page 1 (which would repeat items the client already has).
+// malformed or foreign cursor is a 400 with an explicit
+// restart signal, never a silent restart from page 1 (which
+// would repeat items the client already has). An expired
+// server-side token cursor is the same recoverable restart
+// (CURSOR_EXPIRED); a KV read failure resolving one is a
+// 503 retry-the-same-cursor, never expiry/empty/restart
+// (WS38).
 async function continuationRoute(c, handler) {
   try {
     return await handler();
@@ -332,7 +406,21 @@ async function continuationRoute(c, handler) {
         error?.code,
       )
     ) {
-      return jsonError(c, error.code, error.message, 400);
+      return jsonError(c, error.code, error.message, 400, {
+        recoverable: error.recoverable ?? true,
+        restart: error.restart ?? true,
+        retryable: error.retryable ?? false,
+        action: error.action ?? "restart-feed",
+      });
+    }
+    if (error?.code === "CURSOR_STORE_UNAVAILABLE") {
+      c.header("Retry-After", "5");
+      return jsonError(c, error.code, error.message, 503, {
+        recoverable: true,
+        restart: false,
+        retryable: true,
+        action: "retry",
+      });
     }
     throw error;
   }
@@ -341,7 +429,9 @@ async function continuationRoute(c, handler) {
 app.get("/v1/discover", async (c) => continuationRoute(c, async () => {
   const params = parseFeedParams(c, { seed: true });
   if (params.error) {
-    return jsonError(c, params.error.code, params.error.message, 400);
+    return ["INVALID_CURSOR", "CURSOR_TOO_LARGE"].includes(params.error.code)
+      ? cursorValidationError(c, params.error)
+      : jsonError(c, params.error.code, params.error.message, 400);
   }
   const { page, pageSize, provider, category, seed, tone, color, cursor } = params;
   const cacheKey =
@@ -376,7 +466,9 @@ app.get("/v1/discover", async (c) => continuationRoute(c, async () => {
 app.get("/v1/search", async (c) => continuationRoute(c, async () => {
   const params = parseFeedParams(c, { query: true });
   if (params.error) {
-    return jsonError(c, params.error.code, params.error.message, 400);
+    return ["INVALID_CURSOR", "CURSOR_TOO_LARGE"].includes(params.error.code)
+      ? cursorValidationError(c, params.error)
+      : jsonError(c, params.error.code, params.error.message, 400);
   }
   const { page, pageSize, provider, category, tone, color, cursor, q: query } = params;
   if (!query && category === "all") {
@@ -443,12 +535,10 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
   const { page, pageSize } = pagination;
   const parsedCursor = parseCursor((k) => c.req.query(k));
   if (parsedCursor.error) {
-    return jsonError(
-      c,
-      parsedCursor.code || "INVALID_CURSOR",
-      parsedCursor.error,
-      400,
-    );
+    return cursorValidationError(c, {
+      code: parsedCursor.code || "INVALID_CURSOR",
+      message: parsedCursor.error,
+    });
   }
   const { cursor } = parsedCursor;
   const id = String(c.req.param("id") || "").trim();
@@ -532,10 +622,13 @@ app.get("/v1/config", (c) =>
       defaultPageSize: 20,
       maxQueryLength: MAX_QUERY_LENGTH,
       maxSeedLength: MAX_SEED_LENGTH,
-      // Backend-authoritative cursor wire limit; minting
-      // never emits longer (oversized state rides a short
-      // server-side token cursor resolvable for this TTL).
+      // Backend-authoritative cursor limits (WS33): inline
+      // cursors never exceed 8KB; larger continuation state
+      // rides a short server-side token cursor resolvable
+      // for cursorStateTtlSeconds. maxCursorLength is the
+      // wire limit clients validate against (same value).
       maxCursorLength: MAX_CURSOR_LENGTH,
+      inlineCursorMaxLength: INLINE_CURSOR_MAX_LENGTH,
       cursorStateTtlSeconds: CURSOR_STATE_TTL_SECONDS,
     },
   }),

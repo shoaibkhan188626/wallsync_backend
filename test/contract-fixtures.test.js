@@ -11,7 +11,10 @@ import { generateContractFixtures } from "../scripts/generate-contract-fixtures.
 test("contract fixtures match backend-generated responses", async () => {
   const generated = await generateContractFixtures();
   assert.deepEqual(Object.keys(generated).sort(), [
+    "all-providers-failed",
     "cache-partial",
+    "cursor-expired",
+    "cursor-store-unavailable",
     "empty-budget",
     "feed-partial",
     "oversized-cursor-error",
@@ -52,10 +55,37 @@ test("contract fixtures match backend-generated responses", async () => {
   );
   assert.equal(meta("photographer", 1).page, 2);
   assert.equal(new Set(photoIds.flat()).size, photoIds.flat().length);
-  // Oversized cursor: distinct code.
+  // Oversized cursor: distinct code + restart signal.
   assert.equal(generated["oversized-cursor-error"].responses[0].status, 400);
   assert.equal(
     generated["oversized-cursor-error"].responses[0].body.error.code,
     "CURSOR_TOO_LARGE",
   );
+  assert.equal(
+    generated["oversized-cursor-error"].responses[0].body.error.details.action,
+    "restart-feed",
+  );
+  // Complete provider failure: not partial, not progress.
+  const failed = generated["all-providers-failed"].responses[0];
+  assert.equal(failed.status, 200);
+  assert.deepEqual(failed.body.data, []);
+  assert.equal(failed.body.meta.allProvidersFailed, true);
+  assert.equal(failed.body.meta.partial, undefined);
+  assert.equal(failed.body.meta.stopReason, "provider-failure");
+  assert.equal(failed.body.meta.hasMore, false);
+  assert.equal(failed.body.meta.nextCursor, null);
+  // Expired cursor: recoverable restart. KV read failure:
+  // 503 retry, explicitly not a restart.
+  const expired = generated["cursor-expired"].responses[0];
+  assert.equal(expired.status, 400);
+  assert.equal(expired.body.error.code, "CURSOR_EXPIRED");
+  assert.deepEqual(expired.body.error.details, {
+    recoverable: true, restart: true, retryable: false, action: "restart-feed",
+  });
+  const unavailable = generated["cursor-store-unavailable"].responses[0];
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.body.error.code, "CURSOR_STORE_UNAVAILABLE");
+  assert.deepEqual(unavailable.body.error.details, {
+    recoverable: true, restart: false, retryable: true, action: "retry",
+  });
 });

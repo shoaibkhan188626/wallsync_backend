@@ -20,7 +20,9 @@ export {
 export {
   CURSOR_STATE_TTL_SECONDS,
   CURSOR_VERSION,
+  INLINE_CURSOR_MAX_LENGTH,
   MAX_CURSOR_LENGTH,
+  CursorStoreUnavailableError,
   InvalidCursorError,
   OversizedCursorError,
   cursorFingerprint,

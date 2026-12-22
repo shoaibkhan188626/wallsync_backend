@@ -399,7 +399,10 @@ test("photographer contract: backfill warning and outright failure", async () =>
       adapterOverride: down,
     });
     assert.deepEqual(failed.items, []);
-    assert.equal(failed.partial, true);
+    assert.equal(failed.partial, false, "complete failure is not a partial success");
+    assert.equal(failed.stopReason, "provider-failure");
+    assert.equal(failed.hasMore, false);
+    assert.equal(failed.nextCursor, null);
     assert.deepEqual(failed.providersFailed, ["artic"]);
     assert.equal(failed.allProvidersFailed, true);
   });
@@ -496,7 +499,10 @@ test("routes: provider contract in meta, no-token search stays empty", async () 
     assert.deepEqual(failedBody.meta.providersAttempted, ["artic"]);
     assert.deepEqual(failedBody.meta.providersFailed, ["artic"]);
     assert.equal(failedBody.meta.allProvidersFailed, true);
-    assert.equal(failedBody.meta.partial, true);
+    assert.equal(failedBody.meta.partial, undefined, "complete failure is not partial");
+    assert.equal(failedBody.meta.stopReason, "provider-failure");
+    assert.equal(failedBody.meta.hasMore, false);
+    assert.equal(failedBody.meta.nextCursor, null);
 
     globalThis.fetch = async () => {
       throw new Error("no-token search must not call providers");

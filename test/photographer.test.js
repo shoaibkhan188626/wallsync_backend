@@ -766,7 +766,7 @@ test("endpoint: smithsonian name search post-filtered, CC0 only (fixture)", asyn
   );
 });
 
-test("endpoint: provider failure is empty partial page with warning", async () => {
+test("endpoint: provider failure is empty provider-failure page with warning", async () => {
   const originalError = console.error;
   console.error = () => {};
   try {
@@ -783,7 +783,9 @@ test("endpoint: provider failure is empty partial page with warning", async () =
         const body = await response.json();
         assert.deepEqual(body.data.items, []);
         assert.equal(body.data.hasMore, false);
-        assert.equal(body.data.partial, true);
+        assert.equal(body.data.partial, undefined, "complete failure is not partial");
+        assert.equal(body.data.stopReason, "provider-failure");
+        assert.equal(body.data.allProvidersFailed, true);
         assert.deepEqual(body.data.providerWarnings, [
           { provider: "artic", message: "Provider request failed" },
         ]);

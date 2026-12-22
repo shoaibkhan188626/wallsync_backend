@@ -103,17 +103,23 @@ test("backfill: upstream exhaustion is honest (short page, hasMore false)", asyn
 test("backfill: deadline still respected with a slow provider", async () => {
   const adapter = attritionAdapter("slow", { delayMs: 5000 });
   const started = Date.now();
-  const { items, partial } = await aggregateFromProviders({
-    env: {},
-    mode: "popular",
-    page: 1,
-    pageSize: 20,
-    adaptersOverride: [adapter],
-    deadlineMs: 300,
-  });
+  const { items, partial, stopReason, hasMore, allProvidersFailed } =
+    await aggregateFromProviders({
+      env: {},
+      mode: "popular",
+      page: 1,
+      pageSize: 20,
+      adaptersOverride: [adapter],
+      deadlineMs: 300,
+    });
   assert.ok(Date.now() - started < 2000, "deadline cut the provider phase");
-  assert.equal(partial, true);
   assert.equal(items.length, 0);
+  // The only provider was cut with nothing collected: complete
+  // failure (WS36), not a partial page / progress.
+  assert.equal(partial, false);
+  assert.equal(stopReason, "provider-failure");
+  assert.equal(hasMore, false);
+  assert.equal(allProvidersFailed, true);
 });
 
 test("backfill: backfill-page failure keeps items already in hand", async () => {

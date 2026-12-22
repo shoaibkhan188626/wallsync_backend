@@ -1,6 +1,6 @@
 {
   "scenario": "oversized-cursor-error",
-  "description": "Cursor longer than limits.maxCursorLength (32768, advertised by /v1/config) is a 400 with the distinct CURSOR_TOO_LARGE code, not INVALID_CURSOR.",
+  "description": "Cursor longer than limits.maxCursorLength (8192 inline limit, advertised by /v1/config) is a 400 with the distinct CURSOR_TOO_LARGE code, not INVALID_CURSOR, with a recoverable restart signal in error.details.",
   "generatedBy": "scripts/generate-contract-fixtures.mjs",
   "normalizedFields": [
     "meta.timestamp",
@@ -19,7 +19,13 @@
         "ok": false,
         "error": {
           "code": "CURSOR_TOO_LARGE",
-          "message": "cursor exceeds the maximum length of 32768 characters"
+          "message": "cursor exceeds the maximum length of 8192 characters",
+          "details": {
+            "recoverable": true,
+            "restart": true,
+            "retryable": false,
+            "action": "restart-feed"
+          }
         }
       }
     }

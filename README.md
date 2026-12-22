@@ -19,9 +19,9 @@ licence-checked feed for the WallSync app.
 
 GET responses carry `Cache-Control: public, max-age=60,
 stale-while-revalidate=300` and a content `ETag` (304 on
-`If-None-Match`); partial pages get only `max-age=15`, matching
-their short KV cache TTL, so a degraded page is never served
-as complete for long.
+`If-None-Match`); partial and all-providers-failed pages get
+only `max-age=15`, matching their short KV cache TTL, so a
+degraded page is never served as complete for long.
 
 Responses: `{ ok, data: [...], meta: { page, pageSize, count, hasMore, nextCursor, stopReason, cached } }`;
 there is no invented `total`. Feed meta always carries
@@ -44,32 +44,53 @@ following is the exact path and bypasses the page cache. A
 malformed cursor, or one minted for a different
 query/filter/pageSize (photographer cursors also bind provider
 + photographer id), is a 400 `INVALID_CURSOR`, never a silent
-restart. The cursor wire limit is backend-authoritative:
-`limits.maxCursorLength` in `/v1/config` (32768) is the single
-source validation and minting share, and minting never emits
-longer — oversized continuation state is stored server-side
-(KV, `limits.cursorStateTtlSeconds`) behind a short opaque
-token cursor. A client cursor past the limit is a distinct
-400 `CURSOR_TOO_LARGE`; an expired token cursor is
-`CURSOR_EXPIRED` (restart the feed). `meta.stopReason` says why
+restart. Inline cursors are capped at 8KB:
+`limits.maxCursorLength` / `limits.inlineCursorMaxLength` in
+`/v1/config` (8192) is the single source validation and
+minting share, and minting never emits longer — continuation
+state past 8KB inline is stored whole server-side (KV,
+`limits.cursorStateTtlSeconds`, seen hashes preserved, never
+shed to fit) behind a short opaque token cursor. A client
+cursor past the limit is a distinct 400 `CURSOR_TOO_LARGE`;
+an expired token cursor is 400 `CURSOR_EXPIRED`; both carry
+`error.details: { recoverable: true, restart: true,
+retryable: false, action: "restart-feed" }` — discard the
+cursor and restart from page 1. A KV read failure resolving
+a token cursor is instead 503 `CURSOR_STORE_UNAVAILABLE`
+with `{ restart: false, retryable: true, action: "retry" }`
+(and `Retry-After`): keep the cursor and retry the same
+request — never read as expiry, an empty page, or a restart.
+`meta.stopReason` says why
 probing stopped: `exhausted` (every provider proved empty and
 queues drained; `hasMore: false`, `nextCursor: null`),
 `depth-limit` (page filled or per-request probing bound
 reached), `deadline` (aggregation deadline cut
 probing/classification; `partial`), `budget` (remote
 colour-extraction budget spent with candidates still
-unexamined; `partial`), or `cursor-too-large` (state exceeded
-the wire limit and server-side token storage was unavailable;
-`partial`, `hasMore: false`, explicit — never silent
-truncation). Depth-limit/deadline/budget keep `hasMore: true`
-with a cursor that resumes probing — including empty
-deadline/budget pages, so append always advances instead of
-sticking; an empty page where every provider failed outright
-has `hasMore: false` and the provider contract above explains
-why. Partial/short/empty pages are cached only briefly with
-`partial` and `providerWarnings` preserved, and a degraded
-result never overwrites a complete cached page for the same
-key (a complete result always upgrades a cached partial).
+unexamined; `partial`), `cursor-too-large` (state exceeded
+the 8KB inline limit and server-side token storage was
+unavailable; `partial`, `hasMore: false`, explicit — never
+silent truncation), or `provider-failure` (every attempted
+provider failed outright and nothing was collected: NOT
+progress and NOT a partial success — no `partial` flag,
+`hasMore: false`, `nextCursor: null`, segment does not
+advance; retry the same request/cursor, do not append).
+Depth-limit/deadline/budget pages that made progress keep
+`hasMore: true` with a cursor that resumes probing —
+including empty budget pages that examined candidates, so
+append advances instead of sticking. Partial semantics are
+identical fresh and cached: `partial` means items were
+collected but the page was cut short (deadline/backfill/
+budget/provider warning); short/empty/failed pages affect
+only the cache TTL, never the flag. Partial/short/empty/
+failed pages are cached only briefly with the exact
+`partial` flag, `providerWarnings`, provider contract and
+`stopReason` preserved, and a degraded result never
+overwrites a complete cached page for the same key (a
+complete result always upgrades a cached partial). A
+page-cache KV read failure falls through to fresh provider
+data (never an empty page); only authoritative cursor-state
+reads fail as the 503 above.
 Cross-repo contract fixtures generated from these handlers
 live in `test/fixtures/contract/` (`npm run
 fixtures:contract`); copy them to the app repo's
@@ -82,7 +103,7 @@ tokens and app-category matching; the museum-provider cap in the
 popular All feed is a share of the assembled page and, on filtered
 requests, is applied after the tone/colour filter. Items already
 collected when the aggregation deadline cuts a provider are
-returned as a partial page, not dropped. Errors: `{ ok: false, error: { code, message } }`.
+returned as a partial page, not dropped. Errors: `{ ok: false, error: { code, message, details? } }`.
 
 `provider` selects a single provider (`all` = every configured
 provider) and composes with `category`/`seed`/`tone`/`color`; it is
@@ -120,7 +141,7 @@ Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inatural
 `category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
 `tone` ∈ `all|dark|amoled`, `color` ∈ `black|white|red|orange|yellow|green|blue|purple|pink`,
 `page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars, `cursor` opaque
-≤ `limits.maxCursorLength` (32768) chars from a previous
+≤ `limits.maxCursorLength` (8192) chars from a previous
 `meta.nextCursor` (past that: 400 `CURSOR_TOO_LARGE`). Invalid
 input is a 400.
 

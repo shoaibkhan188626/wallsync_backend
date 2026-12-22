@@ -1,0 +1,47 @@
+{
+  "scenario": "all-providers-failed",
+  "description": "Every attempted provider failed outright and nothing was collected: data empty, allProvidersFailed:true, stopReason:'provider-failure', hasMore:false, nextCursor:null and NO partial flag — a failure to retry with the same request, not progress or a partial success.",
+  "generatedBy": "scripts/generate-contract-fixtures.mjs",
+  "normalizedFields": [
+    "meta.timestamp",
+    "license.verifiedAt"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/v1/discover?provider=artic&pageSize=20"
+    }
+  ],
+  "responses": [
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "data": [],
+        "meta": {
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "cached": false,
+          "page": 1,
+          "nextCursor": null,
+          "stopReason": "provider-failure",
+          "pageSize": 20,
+          "count": 0,
+          "hasMore": false,
+          "providersAttempted": [
+            "artic"
+          ],
+          "providersFailed": [
+            "artic"
+          ],
+          "allProvidersFailed": true,
+          "providerWarnings": [
+            {
+              "provider": "artic",
+              "message": "Provider request failed"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
