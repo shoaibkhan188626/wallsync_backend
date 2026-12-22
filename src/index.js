@@ -241,9 +241,23 @@ function entryStoredAt(entry) {
  *    older incoming one finishing late.
  * A complete incoming page still upgrades a degraded
  * existing page even when the degraded one is newer.
+ *
+ * WS54: an existing page expired beyond its stale window can
+ * never serve again, so it never blocks an incoming page —
+ * keeping it (and promoting it into the isolate cache, which
+ * has no expiry eviction) meant a degraded foreground result
+ * was never short-TTL cached and every request during a
+ * provider outage re-aggregated. Legacy timestamp-less
+ * entries have no stale deadline and keep the WS48 behaviour.
  */
 function shouldKeepExistingPage(existing, incoming) {
   if (!existing || !incoming || existing === incoming) return false;
+  if (
+    Number.isFinite(existing.cacheStaleUntil) &&
+    Date.now() >= existing.cacheStaleUntil
+  ) {
+    return false;
+  }
   const existingComplete = isCompleteCachedPage(existing);
   const incomingComplete = isCompleteCachedPage(incoming);
   if (incomingComplete && !existingComplete) return false;

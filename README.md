@@ -132,7 +132,17 @@ stale page keeps serving; legacy timestamp-less cache entries
 expire and are replaced instead of serving fresh indefinitely;
 a degraded background store never downgrades a newer or complete
 page in the isolate cache or KV), and concurrent
-identical cache misses share one aggregation. Provider fetches
+identical cache misses share one aggregation. Known limitation
+(WS55, documented not fixed): a feed/photographer page can
+stale-serve up to 4500s after it was stored (900s fresh + 3600s
+stale), but token-cursor state in KV lives only
+`CURSOR_STATE_TTL_SECONDS` (3600s). A stale page served late in
+that window can therefore hand out a `meta.nextCursor` whose
+state has already expired; following it returns the documented
+400 `CURSOR_EXPIRED` and the client restarts from page 1 (it
+never silently restarts or duplicates). Search pages are
+unaffected (600s + 1800s < 3600s), as are inline cursors, which
+carry their state with them. Provider fetches
 retry once on 5xx and on a short-Retry-After 429 only, never on
 timeout; a longer 429 starts an isolate-local provider cooldown
 (fail fast as a partial page) instead of retrying into the limit —
