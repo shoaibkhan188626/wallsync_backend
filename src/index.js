@@ -4,6 +4,7 @@ import {
   CACHE_STALE_SECONDS,
   CACHE_TTL_SECONDS,
   PAGE_CACHE_NAMESPACE,
+  SWR_REFRESH_FAILURE_BACKOFF_MS,
   SUPPORTED_PROVIDERS,
   WALLPAPER_CATEGORIES,
 } from "./shared/constants.js";
@@ -173,11 +174,8 @@ function derivePartial({ partial, errors = [], items = [], allProvidersFailed = 
 const isolatePageCaches = new WeakMap();
 const inflightFeedLoads = new WeakMap();
 const ISOLATE_PAGE_CACHE_MAX = 128;
-// WS50: after a failed/degraded SWR background refresh, wait
-// this long before revalidating the same key again, so a
-// provider outage does not turn every stale serve into a new
-// background aggregation. Stale pages keep serving meanwhile.
-export const SWR_REFRESH_FAILURE_BACKOFF_MS = 20_000;
+// WS50 backoff constant lives in shared/constants.js (workerd
+// rejects non-handler named exports from the Worker entry).
 const swrRefreshBackoffs = new WeakMap();
 const SWR_BACKOFF_MAX = 256;
 

@@ -54,5 +54,11 @@ export const CACHE_STALE_SECONDS = {
   SEARCH: 1800,
 };
 
+// WS50: after a failed/degraded SWR background refresh, wait
+// this long before revalidating the same key again. Lives here,
+// not in src/index.js: workerd treats every named export of the
+// Worker entry as a handler and refuses to start otherwise.
+export const SWR_REFRESH_FAILURE_BACKOFF_MS = 20_000;
+
 export const USER_AGENT =
   "WallSync-API/1.0 (+https://github.com/shoaibkhan188626/wallsync_backend)";

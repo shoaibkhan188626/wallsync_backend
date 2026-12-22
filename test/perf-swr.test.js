@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import app, { SWR_REFRESH_FAILURE_BACKOFF_MS } from "../src/index.js";
+import app from "../src/index.js";
+import { SWR_REFRESH_FAILURE_BACKOFF_MS } from "../src/shared/constants.js";
 import { aggregateFromProviders } from "../src/modules/providers/aggregate.js";
 import {
   clearProviderCooldowns,
