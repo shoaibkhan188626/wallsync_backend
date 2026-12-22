@@ -22,10 +22,27 @@ export function getProviderAdapter(providerName) {
   return ADAPTERS[String(providerName || "").toLowerCase()] || null;
 }
 
+export function isProviderConfigured(adapter, env) {
+  return typeof adapter?.isConfigured === "function"
+    ? Boolean(adapter.isConfigured(env))
+    : Boolean(adapter);
+}
+
+/** Availability for /v1/config: ids and booleans only, never secrets. */
+export function getProviderAvailability(env) {
+  return Object.values(ADAPTERS).map((adapter) => {
+    const available = isProviderConfigured(adapter, env);
+    return { id: adapter.name, enabled: available, available };
+  });
+}
+
 export function getActiveAdapters(env, requestedProvider = "all") {
   if (requestedProvider && requestedProvider !== "all") {
     const single = getProviderAdapter(requestedProvider);
-    return single ? [single] : [];
+    // An explicitly selected but unconfigured provider (missing
+    // API key) must not silently return an empty collection;
+    // aggregation reports it as not configured.
+    return single && isProviderConfigured(single, env) ? [single] : [];
   }
   return Object.values(ADAPTERS).filter((adapter) =>
     typeof adapter.isConfigured === "function"

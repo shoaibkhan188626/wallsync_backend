@@ -1,11 +1,25 @@
 import { seededShuffle } from "./seed.js";
 
-function normalizeUrlKey(raw) {
+// Rendition/size/tracking params do not identify a different
+// image; every other query param might (e.g. ?id=), and paths
+// are case-sensitive on many CDNs. Dropping the whole query and
+// lowercasing the path merged distinct images.
+const NON_IDENTITY_PARAMS = new Set([
+  "w", "h", "width", "height", "fit", "crop", "q", "quality",
+  "auto", "format", "fm", "dpr", "utm_source", "utm_medium",
+  "utm_campaign", "ixid", "ixlib",
+]);
+export function normalizeUrlKey(raw) {
   try {
     const url = new URL(raw);
-    return `${url.hostname}${url.pathname}`.toLowerCase();
+    const params = [...url.searchParams.entries()]
+      .filter(([key]) => !NON_IDENTITY_PARAMS.has(key.toLowerCase()))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+      .join("&");
+    return `${url.hostname.toLowerCase()}${url.pathname}${params ? `?${params}` : ""}`;
   } catch {
-    return String(raw || "").toLowerCase();
+    return String(raw || "");
   }
 }
 

@@ -75,7 +75,7 @@ db = sqlite3.connect(":memory:")
 db.executescript(sys.stdin.read())
 cols = [r[1] for r in db.execute("PRAGMA table_info(wallpapers)")]
 assert "attribution_required" in cols and "width" in cols, cols
-vals = ["id1","openverse","e1","T","P","https://a","https://p","https://o","https://d","CC BY 4.0","https://l",1,None,None,"unknown","[]","[]","approved",0.5]
+vals = ["id1","openverse","e1","T","P","https://a","https://p","https://o","https://d","CC BY 4.0","https://l",1,None,None,"unknown","[]","[]","approved",0.5,None]
 cols19 = [c for c in cols if c != "created_at"]
 db.execute(f"INSERT INTO wallpapers({''.join([]) or ','.join(cols19)}) VALUES ({','.join('?'*len(vals))})", vals)
 assert db.execute("select count(*) from wallpapers").fetchone()[0] == 1
@@ -98,7 +98,7 @@ print("sqlite ok", len(cols))
     moderation: { status: "approved", qualityScore: 0.5 },
   }]);
   assert.equal((sql.match(/\?/g) || []).length, binds.length);
-  assert.equal(binds.length, 19);
+  assert.equal(binds.length, 20);
   assert.equal(binds[11], 1); // attribution_required actually bound
   assert.match(sql, /license_type = excluded\.license_type/);
   assert.match(sql, /categories = excluded\.categories/);

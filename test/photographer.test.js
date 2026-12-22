@@ -297,13 +297,10 @@ test("identity: nasa photographer/center is search, neither unsupported", () => 
     mapNasaItem(nasaItem({ center: "JPL" })).source.photographerInfo.id,
     "JPL",
   );
-  assert.deepEqual(mapNasaItem(nasaItem()).source.photographerInfo, {
-    id: null,
-    name: null,
-    profileUrl: null,
-    avatarUrl: null,
-    support: "unsupported",
-  });
+  // No center/photographer: licence cannot be verified per
+  // item, so the candidate fails closed instead of blanket
+  // public-domain.
+  assert.equal(mapNasaItem(nasaItem()), null);
 });
 
 test("identity: wikimedia artist is search with payload profile link", () => {
@@ -482,7 +479,7 @@ test("endpoint: artic artist_id works, gate/licence applied, pagination honest",
         ctx,
       );
       const secondBody = await second.json();
-      assert.equal(secondBody.data.items.length, 3);
+      assert.equal(secondBody.data.items.length, 4); // offset window: no skipped survivor
       assert.equal(secondBody.data.hasMore, false);
     },
   );
