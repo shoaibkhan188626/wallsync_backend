@@ -22,11 +22,11 @@ enabled = true
 #   npx wrangler kv namespace create WALLSYNC_CACHE
 # then paste the returned IDs over the placeholders and uncomment.
 # =====================================================================
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "wallsync-db"
-# database_id = "YOUR_D1_DATABASE_ID"
+[[d1_databases]]
+binding = "DB"
+database_name = "wallsync-db"
+database_id = "f2381f88-39c5-48f0-8341-86a9ea9ec380"
 
-# [[kv_namespaces]]
-# binding = "CACHE"
-# id = "YOUR_KV_NAMESPACE_ID"
+[[kv_namespaces]]
+binding = "CACHE"
+id = "9e59d3af14eb463d89228e729e06a2ac"
