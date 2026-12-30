@@ -296,10 +296,26 @@ export function createProvider({
     }
     const url = buildUrl({ query, category, page, pageSize, env });
     // headers(env) may be async (Openverse OAuth token exchange).
-    const json = await fetchJson(name, url, {
+    let json = await fetchJson(name, url, {
       headers: headers ? await headers(env) : {},
       signal,
     });
+    // Wikimedia CirrusSearch sheds load with HTTP 200 +
+    // {error:{code:"cirrussearch-too-busy-error"}} on roughly
+    // half of searches (verified live 2026-12-30). Treating
+    // that as an empty page marked the provider exhausted and
+    // emptied whole categories; one short retry usually lands.
+    for (const backoffMs of [700, 1400]) {
+      if (!String(json?.error?.code || "").includes("too-busy") || signal?.aborted) break;
+      await sleep(backoffMs);
+      json = await fetchJson(name, url, {
+        headers: headers ? await headers(env) : {},
+        signal,
+      });
+    }
+    if (String(json?.error?.code || "").includes("too-busy")) {
+      throw new Error(`${name} API error: search too busy`);
+    }
     const items = extractItems(json) || [];
     return items
       .map((item) => mapItem(item, category, categoryFromQuery, env))
