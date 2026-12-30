@@ -15,7 +15,7 @@ const WIKIMEDIA_CATEGORY_TERMS = {
   space: "nebula",
   automotive: "supercar",
   wildlife: "wildlife animal",
-  travel: "lighthouse",
+  travel: "castle",
   cinematic: "night city",
   abstract: "abstract art",
 };
