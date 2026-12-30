@@ -203,3 +203,29 @@ test("ai pack: relative image paths resolve against the manifest URL", () => {
   assert.equal(mapAiPackItem(rel, "gaming", true), null);
   assert.equal(mapAiPackItem(rel, "gaming", true, "http://example.com/manifest.json"), null);
 });
+
+test("ai pack: seeded page offset wraps instead of emptying a small category", async () => {
+  const env = { AI_PACK_MANIFEST_URL: "https://example.github.io/wallsync-ai-pack/manifest.json" };
+  const originalFetch = globalThis.fetch;
+  clearAiPackCache();
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ wallpapers: [PACK_ITEM] }),
+  });
+  try {
+    // Seeded refresh asks providers for page 2-6; a 1-image pack
+    // must wrap to page 1, not return an empty feed.
+    const items = await aiPackAdapter.search({
+      query: "video game art",
+      category: "gaming",
+      page: 4,
+      pageSize: 20,
+      env,
+    });
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, "wallsync-ai_gaming-samurai-field");
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearAiPackCache();
+  }
+});

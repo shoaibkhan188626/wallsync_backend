@@ -123,7 +123,17 @@ async function loadManifest(env, signal) {
 }
 
 function pageOf(items, page, pageSize) {
-  const start = Math.max(0, (page - 1) * pageSize);
+  if (items.length === 0) return [];
+  // The pack is a finite local list, and seeded refresh offsets
+  // the provider page (seed.js: +1..5) to get a different feed.
+  // Without wrapping, a seeded gaming request asks for pack page
+  // 2-6 of a 6-image category and gets nothing — live 2026-12-30
+  // seeded gaming returned 0 while unseeded returned all 6.
+  // Wrap to the first page instead; aggregation dedupes repeats
+  // against the seen set, and the seed shuffle still reorders.
+  const totalPages = Math.ceil(items.length / pageSize);
+  const effectivePage = ((Math.max(1, page) - 1) % totalPages) + 1;
+  const start = (effectivePage - 1) * pageSize;
   return items.slice(start, start + pageSize);
 }
 
