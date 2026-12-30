@@ -82,7 +82,7 @@ export const CATEGORY_PROVIDER_ALLOWLIST = {
   automotive: new Set(["wikimedia", "openverse", "unsplash"]),
   wildlife: new Set(["inaturalist", "wikimedia", "openverse", "unsplash"]),
   travel: new Set(["wikimedia", "openverse", "unsplash"]),
-  cinematic: new Set(["wikimedia", "openverse", "artic", "wallsync-ai", "unsplash"]),
+  cinematic: new Set(["wikimedia", "openverse", "wallsync-ai", "unsplash"]),
   abstract: new Set(["artic", "wikimedia", "openverse", "wallsync-ai", "unsplash"]),
   gaming: new Set(["openverse", "wallsync-ai", "unsplash"]),
   anime: new Set(["openverse", "wallsync-ai", "unsplash"]),

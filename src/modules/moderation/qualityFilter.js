@@ -14,7 +14,7 @@ export const CATEGORY_KEYWORDS = {
   space: ["space", "nebula", "galaxy", "star", "planet", "moon", "astronomy", "nasa", "cosmos", "milky way", "earth from", "telescope", "rocket"],
   automotive: ["car", "automotive", "vehicle", "motorcycle", "racing", "supercar", "truck", "road trip car", "automobile", "roadster", "coupe", "convertible", "sports car", "motorbike", "suv", "pickup"],
   wildlife: ["wildlife", "animal", "bird", "lion", "tiger", "elephant", "wolf", "fox", "deer", "bear", "fish", "butterfly", "horse", "eagle", "owl", "frog", "snake", "turtle", "whale", "shark", "penguin", "panda", "koala", "zebra", "giraffe", "monkey", "leopard", "cheetah", "rhino", "hippo", "crocodile", "peacock", "flamingo", "squirrel", "rabbit"],
-  travel: ["travel", "tourism", "landmark", "monument", "destination", "village", "harbor", "harbour", "coast", "old town"],
+  travel: ["travel", "tourism", "landmark", "monument", "destination", "village", "harbor", "harbour", "coast", "old town", "lighthouse", "castle"],
   cinematic: ["cinematic", "film", "movie", "moody", "dark", "night", "neon", "rain", "fog"],
   abstract: ["abstract", "pattern", "texture", "gradient", "geometric", "minimal", "wallpaper art", "digital art", "fractal", "fluid art", "swirl", "prism", "iridescent", "holographic", "marble texture", "light trails"],
   // Generic gaming vocabulary only — no franchise/character
