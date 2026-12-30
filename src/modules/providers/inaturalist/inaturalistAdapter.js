@@ -133,7 +133,7 @@ function observationsUrl({ taxonName = null, userId = null, page, pageSize }) {
   // portrait gate rejects them.
   url.searchParams.set(
     "per_page",
-    String(Math.min(Math.max(pageSize * 5, 1), 100)),
+    String(Math.min(Math.max(pageSize * 3, 1), 60)),
   );
   return url.toString();
 }

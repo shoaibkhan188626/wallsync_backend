@@ -177,7 +177,7 @@ export const wikimediaAdapter = createProvider({
 function wikimediaSearchUrl({ terms, page, pageSize }) {
   // Offset must stride by the capped limit actually requested,
   // not the raw ask, or backfill pages skip results.
-  const limit = Math.min(Math.max(pageSize, 1), 50);
+  const limit = Math.min(Math.max(pageSize, 1), 30);
   const offset = Math.max(0, (page - 1) * limit);
   const url = new URL(WIKIMEDIA_API);
   url.searchParams.set("action", "query");

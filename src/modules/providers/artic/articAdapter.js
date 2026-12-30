@@ -165,7 +165,7 @@ function articSearchUrl({ query = null, artistId = null, page, pageSize }) {
   // Overfetch: the portrait gate rejects most of the collection.
   url.searchParams.set(
     "limit",
-    String(Math.min(Math.max(pageSize * 5, 1), 100)),
+    String(Math.min(Math.max(pageSize * 3, 1), 60)),
   );
   return url.toString();
 }
