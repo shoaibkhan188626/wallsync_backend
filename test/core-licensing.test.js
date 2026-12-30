@@ -58,7 +58,7 @@ test("quality gate", () => {
   assert.equal(unknown.approved, true); assert.ok(unknown.qualityScore < 1);
 });
 
-test("categories map to app's 8 only", () => {
+test("categories map to app's 10 only", () => {
   assert.deepEqual(extractCategories(["mountain", "blue sky", "car"]), ["nature", "automotive"]);
   assert.deepEqual(extractCategories(["randomtag"]), ["all"]);
   assert.deepEqual(extractCategories([], "space"), ["all"]); // not force-added

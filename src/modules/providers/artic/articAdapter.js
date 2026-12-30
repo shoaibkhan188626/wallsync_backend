@@ -9,6 +9,35 @@ import {
 
 const ARTIC_API = "https://api.artic.edu/api/v1/artworks/search";
 const IIIF_BASE = "https://www.artic.edu/iiif/2";
+
+// Art Institute images are served to the app through this Worker's
+// /img/artic proxy, never as direct IIIF URLs. Verified live
+// 2026-12-30: www.artic.edu IIIF sits behind a Cloudflare bot
+// check that 403s the app's "WallSync-Android/1.0" User-Agent (and
+// browser/curl UAs), which left every Art Institute card blank in
+// the installed app, while a plain okhttp UA and this Worker's own
+// server-side fetch both get HTTP 200 image/jpeg. Proxying fixes
+// already-installed apps without a rebuild and keeps the upstream
+// URL shape server-side. PUBLIC_BASE_URL (Worker var) overrides
+// the production default for local/staging Workers.
+export const ARTIC_IMAGE_WIDTHS = new Set([128, 843, 1686]);
+const ARTIC_IMAGE_ID_PATTERN = /^[A-Za-z0-9-]{3,64}$/;
+const DEFAULT_PUBLIC_BASE_URL = "https://wallsync-api.shoaibkhan.workers.dev";
+
+export function isValidArticImageId(imageId) {
+  return ARTIC_IMAGE_ID_PATTERN.test(String(imageId || ""));
+}
+
+export function articIiifUrl(imageId, width) {
+  return `${IIIF_BASE}/${imageId}/full/${width},/0/default.jpg`;
+}
+
+export function articProxyUrl(imageId, width, env = null) {
+  const base = String(env?.PUBLIC_BASE_URL || DEFAULT_PUBLIC_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+  return `${base}/img/artic/${imageId}/${width}.jpg`;
+}
 const FIELDS =
   "id,title,image_id,artist_id,artist_title,thumbnail,is_public_domain,subject_titles,classification_titles";
 
@@ -21,10 +50,14 @@ const FIELDS =
 // pass). The bool/query_string form is used because plain q= only
 // re-ranks the whole public-domain set — a nonsense search would
 // still return paintings instead of an honest empty result.
-export function mapArticItem(item, categoryHint = null, categoryFromQuery = false) {
+export function mapArticItem(item, categoryHint = null, categoryFromQuery = false, env = null) {
   // Fail closed: only public-domain works are CC0, whatever the
   // search filter was supposed to return.
-  if (!item?.id || !item?.image_id || item.is_public_domain !== true) {
+  if (
+    !item?.id ||
+    !isValidArticImageId(item.image_id) ||
+    item.is_public_domain !== true
+  ) {
     return null;
   }
   // Quality audit 2026-12-15, live: 843 and 1686 are the ONLY
@@ -35,8 +68,8 @@ export function mapArticItem(item, categoryHint = null, categoryFromQuery = fals
   // do not "fix" this to 2160. The 843px preview (~200KB sample)
   // is sharp on a grid card and slightly soft full-screen, which
   // is the trade-off against previewing the 1686px file in-feed.
-  const previewUrl = `${IIIF_BASE}/${item.image_id}/full/843,/0/default.jpg`;
-  const originalUrl = `${IIIF_BASE}/${item.image_id}/full/1686,/0/default.jpg`;
+  const previewUrl = articProxyUrl(item.image_id, 843, env);
+  const originalUrl = articProxyUrl(item.image_id, 1686, env);
   const tags = [
     ...(Array.isArray(item.subject_titles) ? item.subject_titles : []),
     ...(Array.isArray(item.classification_titles)

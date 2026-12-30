@@ -6,8 +6,73 @@ import {
   cleanIdentity,
   photographerInfo,
 } from "../createProvider.js";
+import {
+  ART_CATEGORIES,
+  ILLUSTRATION_CATEGORIES,
+} from "../../../shared/constants.js";
 
 const OPENVERSE_API = "https://api.openverse.org/v1/images/";
+const OPENVERSE_TOKEN_URL = "https://api.openverse.org/v1/auth_tokens/token/";
+
+// Openverse anonymous limits are tiny (20/min, 200/day per IP —
+// and every Cloudflare Worker shares egress IPs, so anonymous
+// Openverse 429s in production). With OPENVERSE_CLIENT_ID +
+// OPENVERSE_CLIENT_SECRET set (free registration, see README) the
+// adapter exchanges them for a Bearer token (client_credentials,
+// ~10h lifetime) and caches it isolate-locally until shortly
+// before expiry. Unset = anonymous, exactly as before. A token
+// exchange failure falls back to anonymous rather than failing
+// the whole provider: a degraded Openverse page beats none, and
+// the warning names no credential material.
+let openverseTokenCache = { clientId: null, token: null, expiresAt: 0 };
+
+export function clearOpenverseTokenCache() {
+  openverseTokenCache = { clientId: null, token: null, expiresAt: 0 };
+}
+
+export async function openverseAuthHeaders(
+  env,
+  { fetchImpl = fetch, now = Date.now() } = {},
+) {
+  const clientId = String(env?.OPENVERSE_CLIENT_ID || "").trim();
+  const clientSecret = String(env?.OPENVERSE_CLIENT_SECRET || "").trim();
+  if (!clientId || !clientSecret) return {};
+  if (
+    openverseTokenCache.clientId === clientId &&
+    openverseTokenCache.token &&
+    openverseTokenCache.expiresAt > now + 60_000
+  ) {
+    return { Authorization: `Bearer ${openverseTokenCache.token}` };
+  }
+  try {
+    const response = await fetchImpl(OPENVERSE_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: "client_credentials",
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const json = await response.json();
+    if (!json?.access_token) throw new Error("no access_token");
+    const ttlMs = Math.max(Number(json.expires_in) || 3600, 60) * 1000;
+    openverseTokenCache = {
+      clientId,
+      token: json.access_token,
+      expiresAt: now + ttlMs,
+    };
+    return { Authorization: `Bearer ${json.access_token}` };
+  } catch (error) {
+    console.warn(
+      `[wallsync-api] openverse token exchange failed (${error?.message || "error"}); falling back to anonymous`,
+    );
+    return {};
+  }
+}
+
 
 // Openverse's own thumbnail proxy (api.openverse.org/v1/images/<id>/thumb/)
 // returns HTTP 424 for some Wikimedia-sourced items, which left those cards
@@ -133,8 +198,9 @@ export function mapOpenverseItem(item, categoryHint = null, categoryFromQuery = 
 export const openverseAdapter = createProvider({
   name: "openverse",
   popularQuery: "landscape architecture art",
-  buildSearchUrl({ query, page, pageSize }) {
-    return openverseUrl({ query: query || "wallpaper", page, pageSize });
+  headers: (env) => openverseAuthHeaders(env),
+  buildSearchUrl({ query, category, page, pageSize }) {
+    return openverseUrl({ query: query || "wallpaper", category, page, pageSize });
   },
   extractItems: (json) => json?.results || [],
   mapItem: mapOpenverseItem,
@@ -150,7 +216,30 @@ export const openverseAdapter = createProvider({
   },
 });
 
-function openverseUrl({ query = null, creator = null, page, pageSize }) {
+// Gaming/anime art on Openverse is illustration/digitized
+// artwork, not photograph — the historical categories=photograph
+// filter starved those feeds to near-zero. Illustration-led
+// categories (and matching free-text searches, so searching
+// "anime" behaves like the Anime feed) search the art classes;
+// abstract keeps photograph as well (texture/gradient photos
+// are a real part of that feed). Licence filters are identical
+// in every mode: only by/by-sa/cc0/pdm, commercial+modification.
+const ART_QUERY_PATTERN = /\b(anime|manga|gaming|video game|abstract art)\b/i;
+
+export function openverseCategories({ category = null, query = null } = {}) {
+  if (ILLUSTRATION_CATEGORIES.has(category)) {
+    return "illustration,digitized_artwork";
+  }
+  if (ART_CATEGORIES.has(category)) {
+    return "photograph,illustration,digitized_artwork";
+  }
+  if (query && ART_QUERY_PATTERN.test(query)) {
+    return "illustration,digitized_artwork,photograph";
+  }
+  return "photograph";
+}
+
+export function openverseUrl({ query = null, creator = null, category = null, page, pageSize }) {
   const url = new URL(OPENVERSE_API);
   if (query) url.searchParams.set("q", query);
   if (creator) url.searchParams.set("creator", creator);
@@ -158,7 +247,7 @@ function openverseUrl({ query = null, creator = null, page, pageSize }) {
   url.searchParams.set("page_size", String(Math.min(Math.max(pageSize, 1), 20)));
   url.searchParams.set("license_type", "commercial,modification");
   url.searchParams.set("license", "by,by-sa,cc0,pdm");
-  url.searchParams.set("categories", "photograph");
+  url.searchParams.set("categories", openverseCategories({ category, query }));
   url.searchParams.set("aspect_ratio", "tall");
   url.searchParams.set("size", "large");
   // Explicit, not upstream default: never surface sensitive results.

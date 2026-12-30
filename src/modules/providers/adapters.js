@@ -5,6 +5,7 @@ import { unsplashAdapter } from "./unsplash/unsplashAdapter.js";
 import { articAdapter } from "./artic/articAdapter.js";
 import { inaturalistAdapter } from "./inaturalist/inaturalistAdapter.js";
 import { smithsonianAdapter } from "./smithsonian/smithsonianAdapter.js";
+import { aiPackAdapter } from "./wallsyncAi/aiPackAdapter.js";
 import { matchesToneColor, normalizeHexColor } from "../color/colorMath.js";
 import { populateDominantColor } from "../color/dominantColor.js";
 
@@ -16,6 +17,7 @@ const ADAPTERS = {
   artic: articAdapter,
   inaturalist: inaturalistAdapter,
   smithsonian: smithsonianAdapter,
+  "wallsync-ai": aiPackAdapter,
 };
 
 export function getProviderAdapter(providerName) {

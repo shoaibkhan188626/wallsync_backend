@@ -295,13 +295,14 @@ export function createProvider({
       return [];
     }
     const url = buildUrl({ query, category, page, pageSize, env });
+    // headers(env) may be async (Openverse OAuth token exchange).
     const json = await fetchJson(name, url, {
-      headers: headers ? headers(env) : {},
+      headers: headers ? await headers(env) : {},
       signal,
     });
     const items = extractItems(json) || [];
     return items
-      .map((item) => mapItem(item, category, categoryFromQuery))
+      .map((item) => mapItem(item, category, categoryFromQuery, env))
       .filter(Boolean);
   }
 
@@ -394,11 +395,11 @@ export function createProvider({
       const fetchPage = async (buildUrl) => {
         const url = buildUrl({ id: cleanId, page, pageSize, env });
         const json = await fetchJson(name, url, {
-          headers: headers ? headers(env) : {},
+          headers: headers ? await headers(env) : {},
           signal,
         });
         return (extractItems(json) || [])
-          .map((raw) => ({ raw, wallpaper: mapItem(raw, null, false) }))
+          .map((raw) => ({ raw, wallpaper: mapItem(raw, null, false, env) }))
           .filter(
             ({ raw, wallpaper }) =>
               wallpaper && match(wallpaper, raw, cleanId),

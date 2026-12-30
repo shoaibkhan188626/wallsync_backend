@@ -16,7 +16,17 @@ export const CATEGORY_KEYWORDS = {
   wildlife: ["wildlife", "animal", "bird", "lion", "tiger", "elephant", "wolf", "fox", "deer", "bear", "fish", "butterfly", "horse"],
   travel: ["travel", "tourism", "landmark", "monument", "destination", "village", "harbor", "harbour", "coast"],
   cinematic: ["cinematic", "film", "movie", "moody", "dark", "night", "neon", "rain", "fog"],
-  abstract: ["abstract", "pattern", "texture", "gradient", "geometric", "minimal", "wallpaper art", "digital art"],
+  abstract: ["abstract", "pattern", "texture", "gradient", "geometric", "minimal", "wallpaper art", "digital art", "fractal", "fluid art", "swirl", "prism", "iridescent", "holographic", "marble texture", "light trails"],
+  // Generic gaming vocabulary only — no franchise/character
+  // names, so the classifier never rewards copyrighted IP art.
+  // Bare "game" is deliberately absent ("game reserve" is
+  // wildlife); the feed query "video game art" carries the
+  // phrase providers tag with.
+  // Note: no bare "game art" — relevance matching splits
+  // multi-word keywords, so "Watching the Game" + tag
+  // "asian art" (museum board-game prints) matched gaming.
+  gaming: ["gaming", "video game", "esports", "arcade", "pixel art", "retro gaming", "game controller", "console gaming", "cyberpunk", "mecha", "rpg", "boss fight", "samurai warrior", "dark fantasy"],
+  anime: ["anime", "manga", "anime art", "anime girl", "anime boy", "anime illustration", "kawaii", "chibi", "shonen", "shojo"],
 };
 
 function keywordRegex(keyword) {
@@ -30,7 +40,7 @@ const CATEGORY_MATCHERS = Object.entries(CATEGORY_KEYWORDS).map(
 const BLOCKED_MATCHERS = BLOCKED_KEYWORDS.map(keywordRegex);
 
 /**
- * Classify tags into the app's 8 categories.
+ * Classify tags into the app's categories.
  *
  * The explicit category is NOT force-added blindly: it is included only
  * when the classifier independently matched it, or when the provider

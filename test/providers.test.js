@@ -24,16 +24,16 @@ const ARTIC_ITEM = {
   classification_titles: ["painting"],
 };
 
-test("artic: public-domain work maps to IIIF preview/original with CC0", () => {
+test("artic: public-domain work maps to proxied preview/original with CC0", () => {
   const wallpaper = mapArticItem(ARTIC_ITEM);
   assert.ok(wallpaper);
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://www.artic.edu/iiif/2/7b7a6f39-1cd8-ea2f-9811-18b0e23edac0/full/843,/0/default.jpg",
+    "https://wallsync-api.shoaibkhan.workers.dev/img/artic/7b7a6f39-1cd8-ea2f-9811-18b0e23edac0/843.jpg",
   );
   assert.equal(
     wallpaper.source.originalUrl,
-    "https://www.artic.edu/iiif/2/7b7a6f39-1cd8-ea2f-9811-18b0e23edac0/full/1686,/0/default.jpg",
+    "https://wallsync-api.shoaibkhan.workers.dev/img/artic/7b7a6f39-1cd8-ea2f-9811-18b0e23edac0/1686.jpg",
   );
   assert.equal(wallpaper.license.type, "CC0 1.0 Public Domain");
   assert.equal(wallpaper.metadata.width, 6125);
