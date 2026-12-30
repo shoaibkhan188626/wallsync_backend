@@ -7,6 +7,7 @@ import {
   SWR_REFRESH_FAILURE_BACKOFF_MS,
   SUPPORTED_PROVIDERS,
   WALLPAPER_CATEGORIES,
+  categoryFeedQuery,
 } from "./shared/constants.js";
 import { TONES, COLOR_FILTERS } from "./modules/color/colorMath.js";
 import {
@@ -45,6 +46,11 @@ import {
   getProviderAdapter,
 } from "./modules/providers/providerRegistry.js";
 import { getProviderAvailability } from "./modules/providers/adapters.js";
+import {
+  ARTIC_IMAGE_WIDTHS,
+  articIiifUrl,
+  isValidArticImageId,
+} from "./modules/providers/artic/articAdapter.js";
 
 const app = new Hono();
 const rateLimiter = createRateLimiter(RATE_LIMIT);
@@ -135,6 +141,50 @@ app.use("/v1/*", async (c, next) => {
 });
 
 app.get("/health", (c) => jsonSuccess(c, { status: "ok" }));
+// Art Institute image proxy (see articAdapter.js): IIIF 403s the
+// app's User-Agent, so preview/original URLs point here and the
+// Worker fetches IIIF server-side. Deliberately NOT an open proxy:
+// only a validated AIC image id and one of the three widths the
+// adapter emits are accepted, and the upstream host/path are built
+// server-side — no client-supplied URL is ever fetched. Outside
+// /v1 so a grid of images does not burn the API rate limit; the
+// response is immutable and shared-cacheable for a year.
+app.get("/img/artic/:imageId/:file", async (c) => {
+  const imageId = c.req.param("imageId");
+  const width = Number(String(c.req.param("file") || "").replace(/\.jpg$/, ""));
+  if (!isValidArticImageId(imageId) || !ARTIC_IMAGE_WIDTHS.has(width)) {
+    return jsonError(c, "NOT_FOUND", "Unknown Art Institute image.", 404);
+  }
+  let upstream;
+  try {
+    upstream = await fetch(articIiifUrl(imageId, width), {
+      headers: {
+        // okhttp is the UA IIIF accepts (verified live 2026-12-30);
+        // AIC-User-Agent is the identification AIC asks API
+        // clients to send.
+        "User-Agent": "okhttp/4.12.0",
+        "AIC-User-Agent":
+          "WallSync-API/1.0 (+https://github.com/shoaibkhan188626/wallsync_backend)",
+        Accept: "image/jpeg",
+      },
+      cf: { cacheEverything: true, cacheTtl: 86400 },
+    });
+  } catch {
+    return jsonError(c, "UPSTREAM_ERROR", "Art Institute image unavailable.", 502);
+  }
+  const contentType = upstream.headers.get("content-type") || "";
+  if (!upstream.ok || !contentType.startsWith("image/")) {
+    return jsonError(c, "UPSTREAM_ERROR", "Art Institute image unavailable.", 502);
+  }
+  return new Response(upstream.body, {
+    status: 200,
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
+});
+
 
 // Provider outcome contract, always present in feed meta (and
 // mirrored in photographer data): attempted/failed provider ids
@@ -707,7 +757,10 @@ app.get("/v1/discover", async (c) => continuationRoute(c, async () => {
         env: c.env,
         mode: category !== "all" ? "search" : "popular",
         provider,
-        query: category !== "all" ? `${category} photography` : "",
+        // Per-category query: illustration-led categories
+        // (gaming/anime/abstract) must not search
+        // "<category> photography" — see CATEGORY_FEED_QUERIES.
+        query: category !== "all" ? categoryFeedQuery(category) : "",
         category: category !== "all" ? category : null,
         categoryFromQuery: category !== "all",
         page,

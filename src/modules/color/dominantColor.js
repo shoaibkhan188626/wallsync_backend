@@ -107,6 +107,12 @@ export function thumbnailUrlFor(item) {
   if (url.protocol !== "https:") return null;
   const host = url.hostname.toLowerCase();
 
+  if (/^\/img\/artic\/[A-Za-z0-9-]+\/\d+\.jpg$/.test(url.pathname)) {
+    // Art Institute proxy URL (see articAdapter.js): same image,
+    // 128px rendition, still through the Worker.
+    url.pathname = url.pathname.replace(/\/\d+\.jpg$/, "/128.jpg");
+    return url.toString();
+  }
   if (host === "www.artic.edu") {
     // IIIF: /full/843,/0/default.jpg -> /full/128,/0/default.jpg
     url.pathname = url.pathname.replace(/\/full\/\d+,\//, "/full/128,/");

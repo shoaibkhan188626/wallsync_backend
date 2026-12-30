@@ -47,6 +47,7 @@ import {
   setCachedJsonStrict,
 } from "../../infrastructure/cache/kvCache.js";
 import { getActiveAdapters, getProviderAdapter, isProviderConfigured } from "./adapters.js";
+import { CATEGORY_PROVIDER_ALLOWLIST } from "../../shared/constants.js";
 
 // Latency budget (live testing 2026-12-15): the app times requests
 // out at 12s, but a discover request took 16-29s when slow
@@ -1498,8 +1499,18 @@ export async function aggregateFromProviders({
   const populateColor =
     deps.populateColor || populateColorOption || populateDominantColor;
   const lookupColor = deps.lookupColor || lookupKnownColor;
-  const adapters =
+  let adapters =
     deps.adapters || adaptersOverride || getActiveAdapters(env, provider);
+  // Licence-clean provider restriction for specific category
+  // feeds (gaming): only when aggregating all providers — an
+  // explicit single-provider request is the user's choice.
+  const allowlist =
+    categoryFromQuery && category
+      ? CATEGORY_PROVIDER_ALLOWLIST[category]
+      : null;
+  if (allowlist && (!provider || provider === "all")) {
+    adapters = adapters.filter((adapter) => allowlist.has(adapter.name));
+  }
   const fingerprint = cursorFingerprint({
     mode, provider, query, category, categoryFromQuery,
     tone, color, pageSize, seed,

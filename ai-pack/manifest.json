@@ -1,0 +1,282 @@
+{
+  "version": 1,
+  "name": "WallSync AI Pack",
+  "license": "AI-generated for WallSync, Shoaib's own asset",
+  "wallpapers": [
+    {
+      "id": "gaming-samurai-field",
+      "title": "Samurai Warrior in a Golden Field",
+      "category": "gaming",
+      "tags": [
+        "gaming",
+        "samurai warrior",
+        "video game art",
+        "dark fantasy"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "gaming/gaming-samurai-field.webp",
+      "originalUrl": "gaming/gaming-samurai-field.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "gaming-cyberpunk-alley",
+      "title": "Cyberpunk Alley in Neon Rain",
+      "category": "gaming",
+      "tags": [
+        "gaming",
+        "cyberpunk",
+        "video game art",
+        "neon"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "gaming/gaming-cyberpunk-alley.webp",
+      "originalUrl": "gaming/gaming-cyberpunk-alley.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "gaming-mecha-dawn",
+      "title": "Mecha Giant at Dawn",
+      "category": "gaming",
+      "tags": [
+        "gaming",
+        "mecha",
+        "video game art"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "gaming/gaming-mecha-dawn.webp",
+      "originalUrl": "gaming/gaming-mecha-dawn.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "gaming-dark-knight-gate",
+      "title": "Dark Knight Before the Stone Gate",
+      "category": "gaming",
+      "tags": [
+        "gaming",
+        "dark fantasy",
+        "video game art",
+        "boss fight"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "gaming/gaming-dark-knight-gate.webp",
+      "originalUrl": "gaming/gaming-dark-knight-gate.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "gaming-neon-spaceship",
+      "title": "Neon Spaceship Over a Planet Horizon",
+      "category": "gaming",
+      "tags": [
+        "gaming",
+        "arcade",
+        "pixel art",
+        "video game art"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "gaming/gaming-neon-spaceship.webp",
+      "originalUrl": "gaming/gaming-neon-spaceship.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "gaming-wanderer-sunset",
+      "title": "Wanderer on a Ruined Highway",
+      "category": "gaming",
+      "tags": [
+        "gaming",
+        "video game art",
+        "dark fantasy"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "gaming/gaming-wanderer-sunset.webp",
+      "originalUrl": "gaming/gaming-wanderer-sunset.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "anime-umbrella-blossoms",
+      "title": "Anime Girl with Umbrella Under Cherry Blossoms",
+      "category": "anime",
+      "tags": [
+        "anime",
+        "anime girl",
+        "anime illustration"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "anime/anime-umbrella-blossoms.webp",
+      "originalUrl": "anime/anime-umbrella-blossoms.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "anime-rooftop-sunset",
+      "title": "Anime Boy with Headphones at Sunset",
+      "category": "anime",
+      "tags": [
+        "anime",
+        "anime boy",
+        "anime illustration"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "anime/anime-rooftop-sunset.webp",
+      "originalUrl": "anime/anime-rooftop-sunset.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "anime-shrine-maple",
+      "title": "Anime Girl at a Maple Shrine",
+      "category": "anime",
+      "tags": [
+        "anime",
+        "anime girl",
+        "anime illustration"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "anime/anime-shrine-maple.webp",
+      "originalUrl": "anime/anime-shrine-maple.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "anime-pilot-plane",
+      "title": "Anime Pilot Beside Her Plane",
+      "category": "anime",
+      "tags": [
+        "anime",
+        "anime girl",
+        "anime illustration"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "anime/anime-pilot-plane.webp",
+      "originalUrl": "anime/anime-pilot-plane.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "anime-windowsill-stars",
+      "title": "Anime Boy and Cat Under the Milky Way",
+      "category": "anime",
+      "tags": [
+        "anime",
+        "anime boy",
+        "anime illustration"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "anime/anime-windowsill-stars.webp",
+      "originalUrl": "anime/anime-windowsill-stars.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "anime-snow-lantern",
+      "title": "Anime Girl with a Lantern in Snow",
+      "category": "anime",
+      "tags": [
+        "anime",
+        "anime girl",
+        "anime illustration"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "anime/anime-snow-lantern.webp",
+      "originalUrl": "anime/anime-snow-lantern.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "abstract-emerald-gold",
+      "title": "Emerald and Gold Silk Waves",
+      "category": "abstract",
+      "tags": [
+        "abstract",
+        "fluid art",
+        "gradient"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "abstract/abstract-emerald-gold.webp",
+      "originalUrl": "abstract/abstract-emerald-gold.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "abstract-holographic-fluid",
+      "title": "Holographic Fluid Swirl",
+      "category": "abstract",
+      "tags": [
+        "abstract",
+        "holographic",
+        "iridescent",
+        "fluid art"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "abstract/abstract-holographic-fluid.webp",
+      "originalUrl": "abstract/abstract-holographic-fluid.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "abstract-prism-crystal",
+      "title": "Prism Crystal Light Refraction",
+      "category": "abstract",
+      "tags": [
+        "abstract",
+        "prism",
+        "geometric"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "abstract/abstract-prism-crystal.webp",
+      "originalUrl": "abstract/abstract-prism-crystal.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "abstract-lava-marble",
+      "title": "Molten Lava Marble",
+      "category": "abstract",
+      "tags": [
+        "abstract",
+        "marble texture",
+        "fluid art"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "abstract/abstract-lava-marble.webp",
+      "originalUrl": "abstract/abstract-lava-marble.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "abstract-pastel-aurora",
+      "title": "Pastel Aurora Ribbons",
+      "category": "abstract",
+      "tags": [
+        "abstract",
+        "gradient",
+        "minimal"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "abstract/abstract-pastel-aurora.webp",
+      "originalUrl": "abstract/abstract-pastel-aurora.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    },
+    {
+      "id": "abstract-teal-smoke",
+      "title": "Teal Fractal Smoke",
+      "category": "abstract",
+      "tags": [
+        "abstract",
+        "fractal",
+        "swirl"
+      ],
+      "width": 1088,
+      "height": 1920,
+      "previewUrl": "abstract/abstract-teal-smoke.webp",
+      "originalUrl": "abstract/abstract-teal-smoke.webp",
+      "license": "AI-generated for WallSync, Shoaib's own asset"
+    }
+  ]
+}

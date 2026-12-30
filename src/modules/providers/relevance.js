@@ -15,7 +15,7 @@
 // feed; callers with a category signal use category matching.
 //
 // Category matching: provider metadata is mostly English and the
-// classifier already maps keywords to the app's 8 categories, so
+// classifier already maps keywords to the app's categories, so
 // a token that is a category keyword ("mountain" -> nature)
 // matches an item classified into that category even when the
 // token itself is absent from its text, and a category-id query

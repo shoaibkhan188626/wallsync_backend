@@ -6,6 +6,10 @@ export const SUPPORTED_PROVIDERS = [
   "artic",
   "inaturalist",
   "smithsonian",
+  // Shoaib's own AI-generated pack, served from a hosted manifest
+  // (AI_PACK_MANIFEST_URL). Env-gated: unconfigured = unavailable,
+  // exactly like Smithsonian without its key.
+  "wallsync-ai",
 ];
 
 // Must match the app's category ids (WallSync src/utils/constants.js), minus "all".
@@ -18,12 +22,55 @@ export const WALLPAPER_CATEGORIES = [
   "travel",
   "cinematic",
   "abstract",
+  "gaming",
+  "anime",
 ];
+
+// Discover query per category. The photographic categories keep
+// the historical "<category> photography" shape; gaming/anime/
+// abstract are illustration-led, where "photography" poisoned
+// the query ("anime photography" returns cosplay photos, not
+// anime art). Queries stay generic — no franchise/character
+// names, so licence-filtered providers can only return art the
+// licence actually covers.
+export const CATEGORY_FEED_QUERIES = {
+  abstract: "abstract art",
+  gaming: "video game art",
+  anime: "anime illustration",
+};
+
+export function categoryFeedQuery(category) {
+  return CATEGORY_FEED_QUERIES[category] || `${category} photography`;
+}
+
+// Categories whose art lives outside Openverse's "photograph"
+// class. The Openverse adapter relaxes its categories filter
+// for these (illustration / digitized_artwork); abstract keeps
+// photograph too, since texture/gradient photography is a real
+// part of that feed.
+export const ILLUSTRATION_CATEGORIES = new Set(["gaming", "anime"]);
+export const ART_CATEGORIES = new Set(["gaming", "anime", "abstract"]);
+
+// Category feeds restricted to providers whose gaming yield is
+// licence-clean art. Verified live 2026-12-26: Wikimedia's
+// "video game art" yield is franchise characters/covers (a
+// CC-licensed photo of someone else's IP is still IP as a
+// wallpaper) and ARTIC's is museum board-game prints. Openverse
+// (licence-filtered illustration), the WallSync AI pack and
+// Unsplash (when enabled) are the gaming sources. An explicit
+// provider selection by the user is still honoured as-is.
+export const CATEGORY_PROVIDER_ALLOWLIST = {
+  gaming: new Set(["openverse", "wallsync-ai", "unsplash"]),
+};
 
 export const BLOCKED_KEYWORDS = [
   "nsfw", "nude", "nudity", "porn", "erotic", "lingerie",
   "screenshot", "watermark", "logo", "icon", "diagram", "chart",
   "map of", "textbook", "scan of",
+  // Franchise/IP guard for gaming/anime feeds: a CC-licensed
+  // photo of a trademarked game cover or fan art of a named
+  // character is still someone else's IP as a wallpaper.
+  "trademark", "fan art", "game cover", "cover art",
 ];
 
 // Minimum acceptable size when a provider reports real dimensions.
@@ -34,6 +81,9 @@ export const MIN_WALLPAPER_HEIGHT = 1080;
 // Page-cache key namespace for discover/search/photographer
 // (WS41). Bump this one constant to invalidate every cached
 // feed page at once; v5 entries are simply orphaned in KV.
+// Gaming/anime are new cache keys (nothing stale to serve) and
+// the abstract query change ages out within the feed TTL, so
+// no namespace bump was needed for the category addition.
 export const PAGE_CACHE_NAMESPACE = "v6";
 
 export const CACHE_TTL_SECONDS = {

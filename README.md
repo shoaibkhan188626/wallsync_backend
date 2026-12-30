@@ -2,7 +2,9 @@
 
 Cloudflare Worker (Hono) aggregating wallpaper providers — NASA,
 Openverse, Wikimedia Commons, Unsplash, Art Institute of Chicago,
-iNaturalist, Smithsonian Open Access — into one normalized,
+iNaturalist, Smithsonian Open Access, and the WallSync AI pack
+(Shoaib's own AI-generated gaming/anime/abstract wallpapers, served
+from a hosted manifest) — into one normalized,
 licence-checked feed for the WallSync app.
 
 ## Routes
@@ -171,8 +173,8 @@ licence fail-closed rules, backfill and ~4.5s deadline as the feeds.
 Unknown provider is a 400; an unsupported identity is a 200 empty
 page with `support: "unsupported"`.
 
-Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian`,
-`category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract`,
+Validation: `provider` ∈ `all|nasa|openverse|wikimedia|unsplash|artic|inaturalist|smithsonian|wallsync-ai`,
+`category` ∈ `all|nature|architecture|space|automotive|wildlife|travel|cinematic|abstract|gaming|anime`,
 `tone` ∈ `all|dark|amoled`, `color` ∈ `black|white|red|orange|yellow|green|blue|purple|pink`,
 `page` 1–100, `pageSize` 6–40, `q` ≤ 100 chars, `cursor` opaque
 ≤ `limits.maxCursorLength` (8192) chars from a previous
@@ -215,7 +217,7 @@ licences pass (CC BY/BY-SA, CC0, public domain, NASA, Unsplash).
 NC/ND/GFDL/unknown are rejected. Portrait only (square rejected),
 minimum 720×1080 when dimensions are known; unknown dimensions are
 never fabricated. Categories are word-boundary classified into the
-app's 8 categories; an explicit category is added only when the
+app's 10 categories; an explicit category is added only when the
 classifier matched it or the provider query was derived from it.
 
 ## Develop
@@ -234,10 +236,36 @@ SMITHSONIAN_API_KEY=...
 ```
 
 Both key-gated providers (Unsplash, Smithsonian) no-op when their
-key is absent; aggregation carries on with the rest. The Smithsonian
+key is absent; aggregation carries on with the rest. The WallSync AI
+pack is likewise env-gated: set `AI_PACK_MANIFEST_URL` (Worker var or
+secret) to the hosted pack manifest (e.g. GitHub Pages
+`manifest.json` beside the images) and the `wallsync-ai` provider
+serves it through the same quality gate; unset, `/v1/config` reports
+it unavailable. Gaming/anime category feeds search illustration-led
+queries (`video game art`, `anime illustration`) and Openverse relaxes
+its `categories=photograph` filter to illustration/digitized artwork
+for them, licence filters unchanged; the gaming feed aggregates only
+Openverse, WallSync AI and Unsplash, because other providers' gaming
+yield is franchise IP or museum board-game prints. The Smithsonian
 key is free from [api.data.gov](https://api.data.gov/signup/) (the
-same key works for the Smithsonian Open Access API). Art Institute
-of Chicago and iNaturalist are keyless. Note iNaturalist search is
+same key works for the Smithsonian Open Access API). Openverse
+works anonymously but at tiny limits (20/min, 200/day per IP, and
+Workers share egress IPs, so it 429s in production); register a
+free Openverse application and set `OPENVERSE_CLIENT_ID` /
+`OPENVERSE_CLIENT_SECRET` and the adapter exchanges them for a
+Bearer token automatically (verified-email apps get far higher
+limits). Register with one POST (PowerShell):
+
+```powershell
+Invoke-RestMethod -Method Post -Uri https://api.openverse.org/v1/auth_tokens/register/ -ContentType 'application/json' -Body '{"name":"WallSync","description":"WallSync wallpaper app backend - licence-filtered wallpaper discovery","email":"YOUR_EMAIL"}'
+```
+
+Save the returned `client_id` / `client_secret` (shown once),
+click the verification link Openverse emails you, then set both as
+Worker secrets (below). Art Institute of Chicago and iNaturalist
+are keyless; Art Institute images are served through this
+Worker's `/img/artic/<image_id>/<width>.jpg` proxy because AIC's
+IIIF host 403s the app's User-Agent. Note iNaturalist search is
 taxon-oriented (`taxon_name`): animal/plant names work, generic
 wallpaper words return little.
 
@@ -308,6 +336,8 @@ npx wrangler kv namespace create WALLSYNC_CACHE
 npm run db:init:remote
 npx wrangler secret put UNSPLASH_ACCESS_KEY
 npx wrangler secret put SMITHSONIAN_API_KEY
+npx wrangler secret put OPENVERSE_CLIENT_ID
+npx wrangler secret put OPENVERSE_CLIENT_SECRET
 npm run deploy
 ```
 

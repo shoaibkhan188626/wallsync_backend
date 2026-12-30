@@ -2,6 +2,14 @@ name = "wallsync-api"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+[vars]
+# Public base for Art Institute proxy image URLs (see
+# src/modules/providers/artic/articAdapter.js).
+PUBLIC_BASE_URL = "https://wallsync-api.shoaibkhan.workers.dev"
+# WallSync AI pack manifest, hosted from this repo's ai-pack/
+# folder on GitHub (relative image URLs resolve beside it).
+AI_PACK_MANIFEST_URL = "https://raw.githubusercontent.com/shoaibkhan188626/wallsync_backend/main/ai-pack/manifest.json"
+
 [observability]
 enabled = true
 

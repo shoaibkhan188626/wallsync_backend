@@ -31,8 +31,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1001",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-1/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-1/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-1/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-1/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -42,7 +42,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1001",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-1/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-1/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -76,8 +76,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1002",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-2/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-2/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-2/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-2/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -87,7 +87,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1002",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-2/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-2/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -121,8 +121,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1003",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-3/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-3/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-3/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-3/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -132,7 +132,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1003",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-3/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-3/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -166,8 +166,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1004",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-4/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-4/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-4/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-4/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -177,7 +177,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1004",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-4/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-4/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -211,8 +211,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1005",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-5/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-5/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-5/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-5/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -222,7 +222,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1005",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-5/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-5/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -256,8 +256,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1006",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-6/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-6/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-6/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-6/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -267,7 +267,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1006",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-6/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-6/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -301,7 +301,7 @@
           "timestamp": "2026-01-01T00:00:00.000Z",
           "cached": false,
           "page": 1,
-          "nextCursor": "v1.eyJ2IjoxLCJmcCI6ImVseHBnaCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJzb2l1eHEiLCIxNHkzanYzIiwic2VqOThyIiwiaWN0bzk4IiwiczRqbmpzIiwiMzRrbDlkIiwidTJndmVsIiwiamVrZTBtIiwidHNoOXBtIiwiMWNnMzFzMyIsInRpaG8wbiIsIjFzcmY5NXMiXSwicHJvdmlkZXJzIjpbeyJuIjoiYXJ0aWMiLCJyIjoxLCJwIjoyLCJlIjowLCJ6IjowLCJvIjo2LCJxIjpbWyJhcnRpY18xMDA3IiwiYSIsbnVsbCwxXSxbImFydGljXzEwMDgiLCJhIixudWxsLDFdLFsiYXJ0aWNfMTAwOSIsImEiLG51bGwsMV0sWyJhcnRpY18xMDEwIiwiYSIsbnVsbCwxXV0sInMiOltbImFydGljXzEwMDEiLDFdLFsiYXJ0aWNfMTAwMiIsMV0sWyJhcnRpY18xMDAzIiwxXSxbImFydGljXzEwMDQiLDFdLFsiYXJ0aWNfMTAwNSIsMV0sWyJhcnRpY18xMDA2IiwxXV19XX0.1knzlyj",
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6ImVseHBnaCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJzb2l1eHEiLCIxMmE2eGNoIiwic2VqOThyIiwiMTlxZzUyIiwiczRqbmpzIiwiMXA0dnpubiIsInUyZ3ZlbCIsIjFydGtoYXciLCJ0c2g5cG0iLCJjbDBkeTUiLCJ0aWhvMG4iLCJpemdkejYiXSwicHJvdmlkZXJzIjpbeyJuIjoiYXJ0aWMiLCJyIjoxLCJwIjoyLCJlIjowLCJ6IjowLCJvIjo2LCJxIjpbWyJhcnRpY18xMDA3IiwiYSIsbnVsbCwxXSxbImFydGljXzEwMDgiLCJhIixudWxsLDFdLFsiYXJ0aWNfMTAwOSIsImEiLG51bGwsMV0sWyJhcnRpY18xMDEwIiwiYSIsbnVsbCwxXV0sInMiOltbImFydGljXzEwMDEiLDFdLFsiYXJ0aWNfMTAwMiIsMV0sWyJhcnRpY18xMDAzIiwxXSxbImFydGljXzEwMDQiLDFdLFsiYXJ0aWNfMTAwNSIsMV0sWyJhcnRpY18xMDA2IiwxXV19XX0.ymxfd4",
           "stopReason": "depth-limit",
           "pageSize": 6,
           "count": 6,
@@ -324,8 +324,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1081",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-81/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-81/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-81/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-81/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -335,7 +335,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1081",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-81/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-81/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -369,8 +369,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1082",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-82/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-82/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-82/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-82/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -380,7 +380,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1082",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-82/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-82/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -414,8 +414,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1083",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-83/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-83/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-83/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-83/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -425,7 +425,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1083",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-83/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-83/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -459,8 +459,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1084",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-84/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-84/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-84/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-84/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -470,7 +470,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1084",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-84/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-84/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -504,8 +504,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1085",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-85/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-85/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-85/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-85/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -515,7 +515,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1085",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-85/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-85/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -549,8 +549,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1086",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-86/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-86/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-86/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-86/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -560,7 +560,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1086",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-86/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-86/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -594,7 +594,7 @@
           "timestamp": "2026-01-01T00:00:00.000Z",
           "cached": false,
           "page": 1,
-          "nextCursor": "v1.eyJ2IjoxLCJmcCI6ImVseHBnaCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJvN3hzOG0iLCJ4bGUwcTMiLCJueHk2am4iLCIxZDQ5ZHBrIiwibm55a3VvIiwiMWJxMjI4dCIsInBsdnNwaCIsIjFtMDFhcXkiLCJwYnc3MGkiLCIxMnNhanRqIiwicDF3bGJqIiwiMTRjYjc1ZyJdLCJwcm92aWRlcnMiOlt7Im4iOiJhcnRpYyIsInIiOjEsInAiOjIsImUiOjAsInoiOjAsIm8iOjYsInEiOltbImFydGljXzEwODciLCJhIixudWxsLDFdLFsiYXJ0aWNfMTA4OCIsImEiLG51bGwsMV0sWyJhcnRpY18xMDg5IiwiYSIsbnVsbCwxXSxbImFydGljXzEwOTAiLCJhIixudWxsLDFdXSwicyI6W1siYXJ0aWNfMTA4MSIsMV0sWyJhcnRpY18xMDgyIiwxXSxbImFydGljXzEwODMiLDFdLFsiYXJ0aWNfMTA4NCIsMV0sWyJhcnRpY18xMDg1IiwxXSxbImFydGljXzEwODYiLDFdXX1dfQ.1q8ghll",
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6ImVseHBnaCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJvN3hzOG0iLCIxOXlxZmZmIiwibnh5NmpuIiwiMWJpN251YyIsIm5ueWt1byIsIjFzOWxwZTEiLCJwbHZzcGgiLCJ2ZG5iOTYiLCJwYnc3MGkiLCIxMTVqdWpiIiwicDF3bGJqIiwiMTJwemZsYyJdLCJwcm92aWRlcnMiOlt7Im4iOiJhcnRpYyIsInIiOjEsInAiOjIsImUiOjAsInoiOjAsIm8iOjYsInEiOltbImFydGljXzEwODciLCJhIixudWxsLDFdLFsiYXJ0aWNfMTA4OCIsImEiLG51bGwsMV0sWyJhcnRpY18xMDg5IiwiYSIsbnVsbCwxXSxbImFydGljXzEwOTAiLCJhIixudWxsLDFdXSwicyI6W1siYXJ0aWNfMTA4MSIsMV0sWyJhcnRpY18xMDgyIiwxXSxbImFydGljXzEwODMiLDFdLFsiYXJ0aWNfMTA4NCIsMV0sWyJhcnRpY18xMDg1IiwxXSxbImFydGljXzEwODYiLDFdXX1dfQ.muno1a",
           "stopReason": "depth-limit",
           "pageSize": 6,
           "count": 6,
@@ -617,8 +617,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1081",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-81/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-81/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-81/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-81/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -628,7 +628,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1081",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-81/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-81/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -662,8 +662,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1082",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-82/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-82/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-82/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-82/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -673,7 +673,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1082",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-82/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-82/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -707,8 +707,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1083",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-83/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-83/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-83/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-83/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -718,7 +718,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1083",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-83/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-83/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -752,8 +752,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1084",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-84/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-84/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-84/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-84/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -763,7 +763,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1084",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-84/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-84/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -797,8 +797,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1085",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-85/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-85/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-85/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-85/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -808,7 +808,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1085",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-85/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-85/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -842,8 +842,8 @@
             "source": {
               "provider": "artic",
               "externalId": "1086",
-              "previewUrl": "https://www.artic.edu/iiif/2/img-86/full/843,/0/default.jpg",
-              "originalUrl": "https://www.artic.edu/iiif/2/img-86/full/1686,/0/default.jpg",
+              "previewUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-86/843.jpg",
+              "originalUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-86/1686.jpg",
               "photographer": "Vincent van Gogh",
               "photographerInfo": {
                 "id": "40610",
@@ -853,7 +853,7 @@
                 "support": "api"
               },
               "attributionUrl": "https://www.artic.edu/artworks/1086",
-              "downloadUrl": "https://www.artic.edu/iiif/2/img-86/full/1686,/0/default.jpg"
+              "downloadUrl": "https://wallsync-api.shoaibkhan.workers.dev/img/artic/img-86/1686.jpg"
             },
             "license": {
               "type": "CC0 1.0 Public Domain",
@@ -887,7 +887,7 @@
           "timestamp": "2026-01-01T00:00:00.000Z",
           "cached": true,
           "page": 1,
-          "nextCursor": "v1.eyJ2IjoxLCJmcCI6ImVseHBnaCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJvN3hzOG0iLCJ4bGUwcTMiLCJueHk2am4iLCIxZDQ5ZHBrIiwibm55a3VvIiwiMWJxMjI4dCIsInBsdnNwaCIsIjFtMDFhcXkiLCJwYnc3MGkiLCIxMnNhanRqIiwicDF3bGJqIiwiMTRjYjc1ZyJdLCJwcm92aWRlcnMiOlt7Im4iOiJhcnRpYyIsInIiOjEsInAiOjIsImUiOjAsInoiOjAsIm8iOjYsInEiOltbImFydGljXzEwODciLCJhIixudWxsLDFdLFsiYXJ0aWNfMTA4OCIsImEiLG51bGwsMV0sWyJhcnRpY18xMDg5IiwiYSIsbnVsbCwxXSxbImFydGljXzEwOTAiLCJhIixudWxsLDFdXSwicyI6W1siYXJ0aWNfMTA4MSIsMV0sWyJhcnRpY18xMDgyIiwxXSxbImFydGljXzEwODMiLDFdLFsiYXJ0aWNfMTA4NCIsMV0sWyJhcnRpY18xMDg1IiwxXSxbImFydGljXzEwODYiLDFdXX1dfQ.1q8ghll",
+          "nextCursor": "v1.eyJ2IjoxLCJmcCI6ImVseHBnaCIsInNlZyI6MiwiYXNrIjoyMSwic2VlbiI6WyJvN3hzOG0iLCIxOXlxZmZmIiwibnh5NmpuIiwiMWJpN251YyIsIm5ueWt1byIsIjFzOWxwZTEiLCJwbHZzcGgiLCJ2ZG5iOTYiLCJwYnc3MGkiLCIxMTVqdWpiIiwicDF3bGJqIiwiMTJwemZsYyJdLCJwcm92aWRlcnMiOlt7Im4iOiJhcnRpYyIsInIiOjEsInAiOjIsImUiOjAsInoiOjAsIm8iOjYsInEiOltbImFydGljXzEwODciLCJhIixudWxsLDFdLFsiYXJ0aWNfMTA4OCIsImEiLG51bGwsMV0sWyJhcnRpY18xMDg5IiwiYSIsbnVsbCwxXSxbImFydGljXzEwOTAiLCJhIixudWxsLDFdXSwicyI6W1siYXJ0aWNfMTA4MSIsMV0sWyJhcnRpY18xMDgyIiwxXSxbImFydGljXzEwODMiLDFdLFsiYXJ0aWNfMTA4NCIsMV0sWyJhcnRpY18xMDg1IiwxXSxbImFydGljXzEwODYiLDFdXX1dfQ.muno1a",
           "stopReason": "depth-limit",
           "pageSize": 6,
           "count": 6,
