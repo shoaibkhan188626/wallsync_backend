@@ -163,13 +163,13 @@ test("routes: provider is in the cache key and composes with filters", async () 
         cacheStaleUntil: Date.now() + 4_500_000,
       }),
     );
-  seedEntry("v6:discover:all:all:p1:s20", "all-feed");
-  seedEntry("v6:discover:artic:all:p1:s20", "artic-feed");
+  seedEntry("v7:discover:all:all:p1:s20", "all-feed");
+  seedEntry("v7:discover:artic:all:p1:s20", "artic-feed");
   seedEntry(
-    "v6:discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
+    "v7:discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
     "artic-nature-amoled",
   );
-  seedEntry("v6:search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
+  seedEntry("v7:search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
   const env = {
     CACHE: {
       get: async (key) => store.get(key) ?? null,

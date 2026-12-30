@@ -294,7 +294,7 @@ test("museum cap applies after tone filter, not before", async () => {
   // candidates pass. Capping before the tone filter (allowance
   // from 23 photographic candidates) lets 7 museum items through;
   // after the filter only 3 photographic items remain, so the
-  // allowance is 1 and the page is 25% museum.
+  // allowance is 0 at the 15% museum share.
   const photo = catalogue("unsplash", 23, (n) => ({
     color: n <= 20 ? "#f5f5f2" : "#101010",
   }));
@@ -304,8 +304,8 @@ test("museum cap applies after tone filter, not before", async () => {
     tone: "amoled", adaptersOverride: [museum, photo],
   });
   const museumCount = result.items.filter((i) => i.source.provider === "artic").length;
-  assert.equal(result.items.length, 4);
-  assert.equal(museumCount, 1);
+  assert.equal(result.items.length, 3);
+  assert.equal(museumCount, 0);
   assert.equal(result.hasMore, true);
 });
 

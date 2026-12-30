@@ -15,7 +15,7 @@ import {
 // ceil(20 * 0.25) = 5 beside only 3 photographic items made a
 // short page that was 62.5% museum.
 export const MUSEUM_PROVIDERS = new Set(["artic", "smithsonian"]);
-export const MUSEUM_PAGE_SHARE = 0.25;
+export const MUSEUM_PAGE_SHARE = 0.15; // 3 of 20: paintings/busts season the All feed, never lead it
 import { seedPageOffset, seededShuffle } from "./seed.js";
 import {
   classifyCandidates,
@@ -47,7 +47,7 @@ import {
   setCachedJsonStrict,
 } from "../../infrastructure/cache/kvCache.js";
 import { getActiveAdapters, getProviderAdapter, isProviderConfigured } from "./adapters.js";
-import { CATEGORY_PROVIDER_ALLOWLIST } from "../../shared/constants.js";
+import { CATEGORY_PROVIDER_ALLOWLIST, SUPPORTED_PROVIDERS } from "../../shared/constants.js";
 
 // Latency budget (live testing 2026-12-15): the app times requests
 // out at 12s, but a discover request took 16-29s when slow
@@ -1034,6 +1034,22 @@ async function runSegment(ctx, segment) {
       if (state.seenIds.has(item.id) || state.skip.has(item.id)) continue;
       state.seenIds.add(item.id);
       newIds += 1;
+      // Same-title variants (NASA alt/alt2 portraits, generic
+      // "Wildlife Photography - Eagles" series) read as
+      // duplicates in the grid even with distinct ids/URLs.
+      // One per exact normalised title per request; the
+      // consumed offset lets backfill probe deeper instead.
+      const titleKey = String(item.metadata?.title || "")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, " ");
+      if (titleKey.length >= 24 && ctx.seenTitles?.has(titleKey)) {
+        state.skip.set(item.id, fetchPage);
+        state.consumedOffset += 1;
+        state.consumedThisSegment += 1;
+        continue;
+      }
+      if (titleKey.length >= 24) ctx.seenTitles?.add(titleKey);
       if (acceptItem && !acceptItem(item)) {
         // Relevance reject: permanently consumed from this
         // provider page, recorded so resume refetches skip it.
@@ -1509,7 +1525,18 @@ export async function aggregateFromProviders({
       ? CATEGORY_PROVIDER_ALLOWLIST[category]
       : null;
   if (allowlist && (!provider || provider === "all")) {
-    adapters = adapters.filter((adapter) => allowlist.has(adapter.name));
+    // Only real providers are allowlist-filtered; unknown
+    // adapter names (test stubs) pass through untouched.
+    adapters = adapters.filter(
+      (adapter) =>
+        !SUPPORTED_PROVIDERS.includes(adapter.name) || allowlist.has(adapter.name),
+    );
+  }
+  // All/Discover default: iNaturalist's most-voted stream is
+  // insect specimens — right for Wildlife, wrong as a default
+  // wallpaper feed. It stays in nature/wildlife categories.
+  if (mode === "popular" && (!provider || provider === "all")) {
+    adapters = adapters.filter((adapter) => adapter.name !== "inaturalist");
   }
   const fingerprint = cursorFingerprint({
     mode, provider, query, category, categoryFromQuery,
@@ -1596,9 +1623,10 @@ export async function aggregateFromProviders({
       restoreProviderState(adapter, savedByName.get(adapter.name), effectivePage),
     ),
     seenHashes: new Set(cursorState?.seen || []),
+    seenTitles: new Set(),
     pageSize,
     filtering,
-    museumMode: mode === "popular" && provider === "all",
+    museumMode: provider === "all" && (mode === "popular" || categoryFromQuery),
     tone,
     color,
     env,
@@ -1721,6 +1749,7 @@ export async function getPhotographerWallpapers({
   const ctx = {
     states: [restoreProviderState(adapter, saved, 1)],
     seenHashes: new Set(cursorState?.seen || []),
+    seenTitles: new Set(),
     pageSize,
     filtering: false,
     museumMode: false,

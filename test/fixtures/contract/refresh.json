@@ -902,7 +902,7 @@
     }
   ],
   "cache": {
-    "key": "v6:discover:artic:all:p1:s6",
+    "key": "v7:discover:artic:all:p1:s6",
     "ttlSeconds": 4500
   }
 }

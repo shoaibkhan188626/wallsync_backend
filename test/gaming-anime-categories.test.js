@@ -34,9 +34,11 @@ test("category feed queries: illustration-led categories avoid 'photography'", (
   assert.equal(categoryFeedQuery("gaming"), "video game art");
   assert.equal(categoryFeedQuery("anime"), "anime illustration");
   assert.equal(categoryFeedQuery("abstract"), "abstract art");
-  // Photographic categories keep the historical query shape.
-  assert.equal(categoryFeedQuery("nature"), "nature photography");
-  assert.equal(categoryFeedQuery("cinematic"), "cinematic photography");
+  // Photographic categories use subject queries ("<cat>
+  // photography" returned zero on Wikimedia for architecture).
+  assert.equal(categoryFeedQuery("nature"), "nature landscape");
+  assert.equal(categoryFeedQuery("cinematic"), "cinematic night");
+  assert.equal(categoryFeedQuery("automotive"), "sports car");
 });
 
 test("classifier: gaming/anime/abstract keywords, no bare 'game' trap", () => {

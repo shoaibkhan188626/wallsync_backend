@@ -28,12 +28,12 @@ const nasaItem = (links) => ({
   links,
 });
 
-test("nasa: canonical is the original, medium is the preview", () => {
+test("nasa: canonical is the original, small is the grid preview", () => {
   const wallpaper = mapNasaItem(nasaItem(FULL_LINKS));
   assert.ok(wallpaper);
   assert.equal(wallpaper.source.originalUrl, `${base}~orig.jpg`);
   assert.equal(wallpaper.source.downloadUrl, `${base}~orig.jpg`);
-  assert.equal(wallpaper.source.previewUrl, `${base}~medium.jpg`);
+  assert.equal(wallpaper.source.previewUrl, `${base}~small.jpg`);
   // Dimensions are not in the payload and are never fabricated.
   assert.equal(wallpaper.metadata.width, null);
   assert.equal(wallpaper.metadata.height, null);
@@ -43,7 +43,7 @@ test("nasa: no canonical falls back to largest alternate by suffix", () => {
   const withoutCanonical = FULL_LINKS.filter((l) => l.rel !== "canonical");
   const wallpaper = mapNasaItem(nasaItem(withoutCanonical));
   assert.equal(wallpaper.source.originalUrl, `${base}~large.jpg`);
-  assert.equal(wallpaper.source.previewUrl, `${base}~medium.jpg`);
+  assert.equal(wallpaper.source.previewUrl, `${base}~small.jpg`);
 
   const smallOnly = [
     link("alternate", `${base}~small.jpg`),

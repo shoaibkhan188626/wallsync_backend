@@ -132,7 +132,7 @@ test("museum deferred items lead later cursor pages, none lost", async () => {
     env: {}, mode: "popular", provider: "all", pageSize: 20,
     adaptersOverride: [museum, photo],
   });
-  assert.equal(first.items.length, 4); // 3 photo + 1 museum (25% cap)
+  assert.equal(first.items.length, 3); // 3 photo + 0 museum (15% cap)
   assert.equal(first.hasMore, true);
   const pages = await followCursor(first, (cursor) =>
     aggregateFromProviders({
@@ -640,8 +640,8 @@ test("museum filtered deferred matches resume with known colours", async () => {
     env: {}, mode: "popular", provider: "all", pageSize: 20,
     tone: "amoled", adaptersOverride: [museum, photo], populateColor,
   });
-  assert.equal(first.items.length, 4);
-  assert.equal(first.items.filter((i) => i.source.provider === "artic").length, 1);
+  assert.equal(first.items.length, 3);
+  assert.equal(first.items.filter((i) => i.source.provider === "artic").length, 0);
   const pages = await followCursor(first, (cursor) =>
     aggregateFromProviders({
       env: {}, mode: "popular", provider: "all", pageSize: 20,

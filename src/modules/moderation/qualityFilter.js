@@ -10,11 +10,11 @@ import {
 // match "sea" and "card" does not match "car".
 export const CATEGORY_KEYWORDS = {
   nature: ["nature", "mountain", "forest", "landscape", "ocean", "sea", "beach", "sunset", "sunrise", "sky", "cloud", "lake", "river", "waterfall", "flower", "tree", "desert", "snow", "aurora", "valley", "island"],
-  architecture: ["architecture", "building", "city", "urban", "bridge", "tower", "castle", "temple", "church", "mosque", "street", "skyline", "interior"],
+  architecture: ["architecture", "building", "city", "urban", "bridge", "tower", "castle", "temple", "church", "mosque", "street", "skyline", "interior", "cathedral", "skyscraper", "facade", "palace", "lighthouse", "abbey", "monastery", "fortress"],
   space: ["space", "nebula", "galaxy", "star", "planet", "moon", "astronomy", "nasa", "cosmos", "milky way", "earth from", "telescope", "rocket"],
-  automotive: ["car", "automotive", "vehicle", "motorcycle", "racing", "supercar", "truck", "road trip car"],
-  wildlife: ["wildlife", "animal", "bird", "lion", "tiger", "elephant", "wolf", "fox", "deer", "bear", "fish", "butterfly", "horse"],
-  travel: ["travel", "tourism", "landmark", "monument", "destination", "village", "harbor", "harbour", "coast"],
+  automotive: ["car", "automotive", "vehicle", "motorcycle", "racing", "supercar", "truck", "road trip car", "automobile", "roadster", "coupe", "convertible", "sports car", "motorbike", "suv", "pickup"],
+  wildlife: ["wildlife", "animal", "bird", "lion", "tiger", "elephant", "wolf", "fox", "deer", "bear", "fish", "butterfly", "horse", "eagle", "owl", "frog", "snake", "turtle", "whale", "shark", "penguin", "panda", "koala", "zebra", "giraffe", "monkey", "leopard", "cheetah", "rhino", "hippo", "crocodile", "peacock", "flamingo", "squirrel", "rabbit"],
+  travel: ["travel", "tourism", "landmark", "monument", "destination", "village", "harbor", "harbour", "coast", "old town"],
   cinematic: ["cinematic", "film", "movie", "moody", "dark", "night", "neon", "rain", "fog"],
   abstract: ["abstract", "pattern", "texture", "gradient", "geometric", "minimal", "wallpaper art", "digital art", "fractal", "fluid art", "swirl", "prism", "iridescent", "holographic", "marble texture", "light trails"],
   // Generic gaming vocabulary only — no franchise/character

@@ -34,6 +34,13 @@ export const WALLPAPER_CATEGORIES = [
 // names, so licence-filtered providers can only return art the
 // licence actually covers.
 export const CATEGORY_FEED_QUERIES = {
+  nature: "nature landscape",
+  architecture: "architecture building",
+  space: "nebula galaxy",
+  automotive: "sports car",
+  wildlife: "wildlife animal",
+  travel: "travel landmark",
+  cinematic: "cinematic night",
   abstract: "abstract art",
   gaming: "video game art",
   anime: "anime illustration",
@@ -60,7 +67,25 @@ export const ART_CATEGORIES = new Set(["gaming", "anime", "abstract"]);
 // Unsplash (when enabled) are the gaming sources. An explicit
 // provider selection by the user is still honoured as-is.
 export const CATEGORY_PROVIDER_ALLOWLIST = {
+  // Photographic categories: only providers whose catalogue
+  // actually holds that subject. Museum (artic/smithsonian),
+  // NASA and iNaturalist keyword-search every category and
+  // leak paintings/artefacts/astronaut portraits/insect
+  // specimens into feeds they do not belong in (live
+  // 2026-12-30: Architecture was 20/20 Art Institute
+  // paintings, Travel led with "The Traveler" painting,
+  // Wildlife carried carved artefacts). Art-led categories
+  // keep the museum, capped by the museum page share.
+  nature: new Set(["wikimedia", "openverse", "inaturalist", "unsplash"]),
+  architecture: new Set(["wikimedia", "openverse", "unsplash"]),
+  space: new Set(["nasa", "wikimedia", "openverse", "unsplash"]),
+  automotive: new Set(["wikimedia", "openverse", "unsplash"]),
+  wildlife: new Set(["inaturalist", "wikimedia", "openverse", "unsplash"]),
+  travel: new Set(["wikimedia", "openverse", "unsplash"]),
+  cinematic: new Set(["wikimedia", "openverse", "artic", "wallsync-ai", "unsplash"]),
+  abstract: new Set(["artic", "wikimedia", "openverse", "wallsync-ai", "unsplash"]),
   gaming: new Set(["openverse", "wallsync-ai", "unsplash"]),
+  anime: new Set(["openverse", "wallsync-ai", "unsplash"]),
 };
 
 export const BLOCKED_KEYWORDS = [
@@ -84,7 +109,7 @@ export const MIN_WALLPAPER_HEIGHT = 1080;
 // Gaming/anime are new cache keys (nothing stale to serve) and
 // the abstract query change ages out within the feed TTL, so
 // no namespace bump was needed for the category addition.
-export const PAGE_CACHE_NAMESPACE = "v6";
+export const PAGE_CACHE_NAMESPACE = "v7"; // v7: category provider allowlists + partial semantics
 
 export const CACHE_TTL_SECONDS = {
   FEED: 900,

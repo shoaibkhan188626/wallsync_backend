@@ -140,8 +140,13 @@ function observationsUrl({ taxonName = null, userId = null, page, pageSize }) {
 
 export const inaturalistAdapter = createProvider({
   name: "inaturalist",
-  buildSearchUrl({ query, page, pageSize }) {
-    return observationsUrl({ taxonName: query, page, pageSize });
+  buildSearchUrl({ query, category, page, pageSize }) {
+    // Category feeds ("wildlife animal") are not taxon names —
+    // taxon_name=<phrase> returns zero, always. Nature/wildlife
+    // feeds use the most-voted research-grade stream; free-text
+    // search still treats the query as a taxon.
+    const taxonName = category && category !== "all" ? null : query;
+    return observationsUrl({ taxonName, page, pageSize });
   },
   // Popular = most-voted research-grade observations, no taxon.
   buildPopularUrl({ page, pageSize }) {

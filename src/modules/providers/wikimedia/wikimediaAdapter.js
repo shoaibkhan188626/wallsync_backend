@@ -9,6 +9,31 @@ import {
 
 const WIKIMEDIA_API = "https://commons.wikimedia.org/w/api.php";
 
+const WIKIMEDIA_CATEGORY_TERMS = {
+  nature: "mountain",
+  architecture: "architecture",
+  space: "nebula",
+  automotive: "supercar",
+  wildlife: "wildlife animal",
+  travel: "lighthouse",
+  cinematic: "night city",
+  abstract: "abstract art",
+};
+
+// Commons titles carry catalogue cruft ("Wolkenkratzer 004
+// 2020 01 23", "Lindesnes lighthouse - Norway - Travel
+// photography (2048x1365)"). Strip trailing date/number runs,
+// dimension parentheticals and dangling separators; never
+// invent a title — an empty result falls back upstream.
+export function cleanWikimediaTitle(raw = "") {
+  let title = String(raw || "").replace(/\s+/g, " ").trim();
+  title = title.replace(/\s*\(\d{3,5}\s*[x×]\s*\d{3,5}\)\s*$/i, "");
+  title = title.replace(/(?:\s+\d{1,4}){2,}\s*$/, "");
+  title = title.replace(/\s+\d{4}\s*$/, "");
+  title = title.replace(/[\s\-–—,;:]+$/, "").trim();
+  return title;
+}
+
 function stripHtml(raw = "") {
   return String(raw).replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -73,9 +98,10 @@ export function mapWikimediaPage(page, categoryHint = null, categoryFromQuery = 
   const originalUrl = cappedOriginalUrl(imageInfo) || previewUrl;
   if (!page?.pageid || !previewUrl) return null;
   const ext = imageInfo.extmetadata || {};
-  const rawTitle =
+  const rawTitle = cleanWikimediaTitle(
     stripHtml(ext.ObjectName?.value) ||
-    String(page.title || "").replace(/^File:/i, "").replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim();
+      String(page.title || "").replace(/^File:/i, "").replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim(),
+  );
   const rawCategories = stripHtml(ext.Categories?.value).split("|").map((c) => c.trim()).filter(Boolean);
   return buildWallpaper({
     id: `wikimedia_${page.pageid}`,
@@ -122,8 +148,14 @@ export function mapWikimediaPage(page, categoryHint = null, categoryFromQuery = 
 export const wikimediaAdapter = createProvider({
   name: "wikimedia",
   popularQuery: "landscape mountain sky architecture",
-  buildSearchUrl({ query, page, pageSize }) {
-    return wikimediaSearchUrl({ terms: query || "nature", page, pageSize });
+  buildSearchUrl({ query, category, page, pageSize }) {
+    // Commons search ANDs multi-word terms and several
+    // category phrases return zero ("architecture photography",
+    // "mountain landscape" — verified live 2026-12-30), while
+    // single subject terms return full portrait pages. Category
+    // feeds use the single term; user search passes through.
+    const term = WIKIMEDIA_CATEGORY_TERMS[category];
+    return wikimediaSearchUrl({ terms: term || query || "nature", page, pageSize });
   },
   photographer: {
     support: "search",
@@ -159,6 +191,6 @@ function wikimediaSearchUrl({ terms, page, pageSize }) {
   url.searchParams.set("iiprop", "url|size|extmetadata");
   // 960 is a standard thumb width; asking for 900 bucketed
   // up to 960 anyway, so request what is actually served.
-  url.searchParams.set("iiurlwidth", "960");
+  url.searchParams.set("iiurlwidth", "640"); // grid cards are ~540px wide; 960px thumbs (~460KB) left blank cards on mobile data
   return url.toString();
 }

@@ -77,7 +77,7 @@ export function mapNasaItem(item, categoryHint = null, categoryFromQuery = false
   // carries large/original renditions, preview honestly falls back
   // to the smallest of those rather than inventing a URL.
   const previewUrl =
-    pickByRendition(links, ["medium", "small", "thumb", "large", "orig"]) ||
+    pickByRendition(links, ["small", "thumb", "medium", "large", "orig"]) // 640px grid preview; ~medium (1280px) left blank cards on mobile data ||
     originalUrl;
 
   const tags = Array.isArray(data.keywords) ? data.keywords : [];

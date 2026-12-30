@@ -419,12 +419,12 @@ test("museum cap is a share of the assembled page, with carry-over", async () =>
     pageSize: 20,
     adaptersOverride: [museum, photo],
   });
-  // 3 photographic items allow floor(3 / 3) = 1 museum item
-  // (25% of the assembled page), not ceil(20 * 0.25) = 5 (62.5%).
-  assert.equal(first.items.length, 4);
+  // 3 photographic items allow floor(3 * 0.15 / 0.85) = 0 museum
+  // items (15% share), not ceil(20 * 0.15) = 3 beside 3 photos.
+  assert.equal(first.items.length, 3);
   assert.equal(
     first.items.filter((item) => item.source.provider === "artic").length,
-    1,
+    0,
   );
   assert.equal(first.hasMore, true);
 
@@ -474,10 +474,10 @@ test("museum cap vs actual photos also applies to filtered pools", async () => {
     adaptersOverride: [coloured("artic", 20), coloured("unsplash", 3)],
     populateColor: async (item) => item.metadata.dominantColor,
   });
-  assert.equal(result.items.length, 4);
+  assert.equal(result.items.length, 3);
   assert.equal(
     result.items.filter((item) => item.source.provider === "artic").length,
-    1,
+    0,
   );
 });
 
