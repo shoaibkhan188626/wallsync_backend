@@ -62,7 +62,7 @@ import { CATEGORY_PROVIDER_ALLOWLIST, SUPPORTED_PROVIDERS } from "../../shared/c
 // timeout with no page at all. Filtered requests reserve part of
 // the budget for extraction so a slow provider cannot starve it;
 // if providers answer fast, extraction gets the whole remainder.
-export const AGGREGATION_DEADLINE_MS = 6000; // app timeout is 12s; flaky wikimedia/inat need the room
+export const AGGREGATION_DEADLINE_MS = 7000; // app timeout is 12s; flaky wikimedia/inat need the room
 export const EXTRACTION_RESERVE_MS = 1500;
 // Filtered requests only: once this much of the deadline has
 // passed and the pool already holds at least twice a page of

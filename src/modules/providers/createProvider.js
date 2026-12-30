@@ -305,7 +305,7 @@ export function createProvider({
     // half of searches (verified live 2026-12-30). Treating
     // that as an empty page marked the provider exhausted and
     // emptied whole categories; one short retry usually lands.
-    for (const backoffMs of [400, 900]) {
+    for (const backoffMs of [300, 700, 1200]) {
       if (!String(json?.error?.code || "").includes("too-busy") || signal?.aborted) break;
       await sleep(backoffMs);
       json = await fetchJson(name, url, {

@@ -410,7 +410,7 @@ test("filtered straggler cut preserves extraction budget", async () => {
 });
 
 test("default aggregation deadline is ~4.5s", () => {
-  assert.equal(AGGREGATION_DEADLINE_MS, 6000);
+  assert.equal(AGGREGATION_DEADLINE_MS, 7000);
 });
 
 function solidJpeg(r, g, b) {
