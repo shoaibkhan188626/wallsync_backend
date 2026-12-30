@@ -66,7 +66,7 @@ test("categories map to app's 10 only", () => {
   assert.deepEqual(extractCategories([], "bogus"), ["all"]);
 });
 
-test("schema.sql executes in sqlite and upsert binds align", async () => {
+test("schema.sql executes in sqlite and upsert binds align", async (t) => {
   const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
   // Apply schema + a full-column insert + conflict update via python sqlite3
   const py = `
@@ -81,7 +81,18 @@ db.execute(f"INSERT INTO wallpapers({''.join([]) or ','.join(cols19)}) VALUES ({
 assert db.execute("select count(*) from wallpapers").fetchone()[0] == 1
 print("sqlite ok", len(cols))
 `;
-  const out = execFileSync("python3", ["-c", py], { input: schema, encoding: "utf8" });
+  let out;
+  try {
+    out = execFileSync("python3", ["-c", py], { input: schema, encoding: "utf8" });
+  } catch (error) {
+    // Windows without Python: python3 is the Microsoft Store stub
+    // (exit 9009). The schema check still runs in CI (ubuntu).
+    if (error?.code === "ENOENT" || error?.status === 9009) {
+      t.skip("python3 not available on this machine");
+      return;
+    }
+    throw error;
+  }
   assert.match(out, /sqlite ok/);
 
   // d1Client: capture statement + binds, assert placeholder count == bind count
