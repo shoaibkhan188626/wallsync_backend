@@ -1,4 +1,4 @@
-import { normalizeLicense } from "../../licensing/licenseMapper.js";
+﻿import { normalizeLicense } from "../../licensing/licenseMapper.js";
 import { extractCategories } from "../../moderation/qualityFilter.js";
 import {
   createProvider,
@@ -24,13 +24,13 @@ const WIKIMEDIA_CATEGORY_TERMS = {
 // 2020 01 23", "Lindesnes lighthouse - Norway - Travel
 // photography (2048x1365)"). Strip trailing date/number runs,
 // dimension parentheticals and dangling separators; never
-// invent a title — an empty result falls back upstream.
+// invent a title â€” an empty result falls back upstream.
 export function cleanWikimediaTitle(raw = "") {
   let title = String(raw || "").replace(/\s+/g, " ").trim();
-  title = title.replace(/\s*\(\d{3,5}\s*[x×]\s*\d{3,5}\)\s*$/i, "");
+  title = title.replace(/\s*\(\d{3,5}\s*[xÃ—]\s*\d{3,5}\)\s*$/i, "");
   title = title.replace(/(?:\s+\d{1,4}){2,}\s*$/, "");
   title = title.replace(/\s+\d{4}\s*$/, "");
-  title = title.replace(/[\s\-–—,;:]+$/, "").trim();
+  title = title.replace(/[\s\-â€“â€”,;:]+$/, "").trim();
   return title;
 }
 
@@ -50,7 +50,7 @@ const GENERIC_ARTISTS = new Set([
 
 /**
  * Profile URL from the Artist HTML when it links somewhere real
- * (a Commons User: page, Wikipedia, Wikidata — all seen live
+ * (a Commons User: page, Wikipedia, Wikidata â€” all seen live
  * 2026-12-15). Only payload-supplied hrefs, normalised to https;
  * never constructed from the name.
  */
@@ -66,7 +66,7 @@ function artistProfileUrl(rawArtistHtml) {
 // Quality audit 2026-12-15, live sample: the preview thumb is an
 // actual 960px file (~460KB; iiurlwidth buckets up to standard
 // widths), sharp for the grid and near-sharp on details. But
-// originalUrl was the native file — 12-30MB in the sample, slow
+// originalUrl was the native file â€” 12-30MB in the sample, slow
 // and fragile to apply, no sharper on a 1080x2400 screen. Cap the
 // applied rendition at the 1920px thumb bucket when the source is
 // wider (960/1280/1920 are standard widths; 1024/1440/1600/2560
@@ -151,7 +151,7 @@ export const wikimediaAdapter = createProvider({
   buildSearchUrl({ query, category, page, pageSize }) {
     // Commons search ANDs multi-word terms and several
     // category phrases return zero ("architecture photography",
-    // "mountain landscape" — verified live 2026-12-30), while
+    // "mountain landscape" â€” verified live 2026-12-30), while
     // single subject terms return full portrait pages. Category
     // feeds use the single term; user search passes through.
     const term = WIKIMEDIA_CATEGORY_TERMS[category];
@@ -191,6 +191,6 @@ function wikimediaSearchUrl({ terms, page, pageSize }) {
   url.searchParams.set("iiprop", "url|size|extmetadata");
   // 960 is a standard thumb width; asking for 900 bucketed
   // up to 960 anyway, so request what is actually served.
-  url.searchParams.set("iiurlwidth", "640"); // grid cards are ~540px wide; 960px thumbs (~460KB) left blank cards on mobile data
+  url.searchParams.set("iiurlwidth", "500"); // 500px is a served bucket (~140KB); 640 buckets up to the 960px file (~460KB), verified live 2026-12-31
   return url.toString();
 }

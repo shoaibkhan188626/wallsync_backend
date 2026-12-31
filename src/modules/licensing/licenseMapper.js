@@ -37,6 +37,31 @@ const LICENSE_CATALOG = {
     redistributionAllowed: true,
     attributionRequired: false,
   },
+  wallhaven: {
+    // WallSync is free with no ads and no sales; Wallhaven's
+    // terms permit personal, non-commercial use via its API.
+    // Recorded honestly: no commercial claim is made.
+    type: "Wallhaven Terms (personal, non-commercial)",
+    url: "https://wallhaven.cc/",
+    commercialUse: false,
+    redistributionAllowed: false,
+    freeAppUse: true,
+    attributionRequired: true,
+  },
+  nexwall: {
+    type: "NexWall Developer API License",
+    url: "https://nexwall.kodnextech.com/wallpaper-api",
+    commercialUse: true,
+    redistributionAllowed: true,
+    attributionRequired: false,
+  },
+  pixabay: {
+    type: "Pixabay Content License",
+    url: "https://pixabay.com/service/license-summary/",
+    commercialUse: true,
+    redistributionAllowed: true,
+    attributionRequired: false,
+  },
   pdm: {
     type: "Public Domain Mark 1.0",
     url: "https://creativecommons.org/publicdomain/mark/1.0/",
@@ -118,7 +143,7 @@ export function normalizeLicense({
     // item payload through nasaItemLicense().
     return null;
   }
-  if (provider === "unsplash") {
+  if (["unsplash", "wallhaven", "nexwall", "pixabay"].includes(provider)) {
     return {
       ...LICENSE_CATALOG[provider],
       verifiedAt: new Date().toISOString(),
@@ -137,3 +162,4 @@ export function normalizeLicense({
     verifiedAt: new Date().toISOString(),
   };
 }
+

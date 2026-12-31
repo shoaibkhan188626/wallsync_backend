@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.js";
 import { normalizeUnsplashPhoto } from "../src/modules/providers/unsplash/unsplashAdapter.js";
@@ -307,12 +307,12 @@ test("identity: wikimedia artist is search with payload profile link", () => {
   const linked = mapWikimediaPage(
     wikimediaPage({
       artist:
-        '<a href="//commons.wikimedia.org/wiki/User:Milan_Bali%C5%A1in" title="User:Milan Bališin">Milan Bališin</a>',
+        '<a href="//commons.wikimedia.org/wiki/User:Milan_Bali%C5%A1in" title="User:Milan BaliÃ…Â¡in">Milan BaliÃ…Â¡in</a>',
     }),
   );
   assert.deepEqual(linked.source.photographerInfo, {
-    id: "Milan Bališin",
-    name: "Milan Bališin",
+    id: "Milan BaliÃ…Â¡in",
+    name: "Milan BaliÃ…Â¡in",
     profileUrl: "https://commons.wikimedia.org/wiki/User:Milan_Bali%C5%A1in",
     avatarUrl: null,
     support: "search",
@@ -656,7 +656,7 @@ test("endpoint: wikimedia quoted artist search, exact artist + licence gate", as
   await withFetch(
     (url) => {
       assert.ok(
-        url.searchParams.get("gsrsearch").includes('"Milan Bališin"'),
+        url.searchParams.get("gsrsearch").includes('"Milan BaliÃ…Â¡in"'),
         url.searchParams.get("gsrsearch"),
       );
       if (Number(url.searchParams.get("gsroffset")) > 0) {
@@ -664,12 +664,12 @@ test("endpoint: wikimedia quoted artist search, exact artist + licence gate", as
       }
       const mine = wikimediaPage({
         artist:
-          '<a href="//commons.wikimedia.org/wiki/User:Milan_Bali%C5%A1in">Milan Bališin</a>',
+          '<a href="//commons.wikimedia.org/wiki/User:Milan_Bali%C5%A1in">Milan BaliÃ…Â¡in</a>',
       });
       const other = wikimediaPage({ artist: "Someone Else" });
       other.pageid = 43;
       const nc = wikimediaPage({
-        artist: "Milan Bališin",
+        artist: "Milan BaliÃ…Â¡in",
         license: "CC BY-NC 4.0",
       });
       nc.pageid = 44;
@@ -679,7 +679,7 @@ test("endpoint: wikimedia quoted artist search, exact artist + licence gate", as
     },
     async () => {
       const response = await app.request(
-        `/v1/photographers/wikimedia/${encodeURIComponent("Milan Bališin")}/wallpapers?pageSize=6`,
+        `/v1/photographers/wikimedia/${encodeURIComponent("Milan BaliÃ…Â¡in")}/wallpapers?pageSize=6`,
         {},
         {},
         ctx,
@@ -802,7 +802,7 @@ test("endpoint: provider failure is empty provider-failure page with warning", a
 test("endpoint: cached page served from KV with photographer intact", async () => {
   const store = new Map();
   store.set(
-    "v7:photographer:artic:40610:p1:s20",
+    "v9:photographer:artic:40610:p1:s20",
     JSON.stringify({
       items: [{ id: "artic_1" }],
       hasMore: true,

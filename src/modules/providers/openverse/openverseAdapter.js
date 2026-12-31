@@ -78,11 +78,12 @@ export async function openverseAuthHeaders(
 // returns HTTP 424 for some Wikimedia-sourced items, which left those cards
 // blank in the app even though the original file loads fine. For originals
 // hosted on upload.wikimedia.org, derive Wikimedia's scaled thumbnail
-// instead. 960px (preview) and 1920px (applied original) are standard
-// Wikimedia thumb widths; arbitrary widths such as 1080/1440/2560px are
-// rejected with HTTP 400 (verified live 2026-12-15). Filename encoding is
+// instead. 500px (preview, ~140KB vs ~460KB at 960px; 640px is
+// not a served bucket and returns 400, verified live 2026-12-31)
+// and 1920px (applied original) are standard Wikimedia thumb
+// widths. Filename encoding is
 // preserved exactly as it appears in the original URL.
-export function wikimediaThumbUrl(url, width = 960) {
+export function wikimediaThumbUrl(url, width = 500) {
   if (!url) return null;
   let parsed;
   try {

@@ -78,8 +78,17 @@ export function evaluateWallpaperCandidate(wallpaper) {
   if (!source?.previewUrl && !source?.originalUrl) {
     return { approved: false, reason: "missing_urls", qualityScore: 0 };
   }
-  // Fail closed on licensing: no verified, commercially usable licence, no wallpaper.
-  if (!license || license.commercialUse !== true || license.redistributionAllowed !== true || !license.verifiedAt) {
+  // Fail closed on licensing: no verified licence, no wallpaper.
+  // WallSync is a free, non-commercial app, so a licence that
+  // explicitly permits free-app use (Wallhaven) passes without
+  // pretending to commercial/redistribution rights.
+  const licenceUsable =
+    license &&
+    license.verifiedAt &&
+    ((license.commercialUse === true &&
+      license.redistributionAllowed === true) ||
+      license.freeAppUse === true);
+  if (!licenceUsable) {
     return { approved: false, reason: "unverified_license", qualityScore: 0 };
   }
 
@@ -105,3 +114,4 @@ export function evaluateWallpaperCandidate(wallpaper) {
   // Accept, but score honestly lower so known-good items rank first.
   return { approved: true, reason: "approved_unknown_dimensions", qualityScore: 0.5 };
 }
+

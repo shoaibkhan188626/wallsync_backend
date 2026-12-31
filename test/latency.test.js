@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import encodeJpeg from "jpeg-js/lib/encoder.js";
 import { fetchJson } from "../src/modules/providers/createProvider.js";
@@ -122,7 +122,7 @@ test("single-provider selection: one adapter, unknown none, key-gated honest", (
   // All = keyless providers only when no keys are configured.
   assert.deepEqual(
     getActiveAdapters({}).map((a) => a.name),
-    ["nasa", "wikimedia", "openverse", "artic", "inaturalist"],
+    ["nasa", "wikimedia", "openverse", "artic", "inaturalist", "wallhaven", "nexwall"],
   );
   assert.ok(
     getActiveAdapters({ UNSPLASH_ACCESS_KEY: "x" })
@@ -163,13 +163,13 @@ test("routes: provider is in the cache key and composes with filters", async () 
         cacheStaleUntil: Date.now() + 4_500_000,
       }),
     );
-  seedEntry("v7:discover:all:all:p1:s20", "all-feed");
-  seedEntry("v7:discover:artic:all:p1:s20", "artic-feed");
+  seedEntry("v9:discover:all:all:p1:s20", "all-feed");
+  seedEntry("v9:discover:artic:all:p1:s20", "artic-feed");
   seedEntry(
-    "v7:discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
+    "v9:discover:artic:nature:p1:s20:seed:refresh-1:tone:amoled:color:any",
     "artic-nature-amoled",
   );
-  seedEntry("v7:search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
+  seedEntry("v9:search:artic:all:owl:p1:s20:tone:dark:color:blue", "artic-search");
   const env = {
     CACHE: {
       get: async (key) => store.get(key) ?? null,
@@ -490,3 +490,4 @@ test("single-provider aggregate hits only that provider", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+

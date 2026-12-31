@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeUnsplashPhoto } from "../src/modules/providers/unsplash/unsplashAdapter.js";
 import { mapWikimediaPage } from "../src/modules/providers/wikimedia/wikimediaAdapter.js";
@@ -129,7 +129,7 @@ test("openverse: small Wikimedia original (<=1920px) is served native", () => {
   );
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/960px-Example.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/500px-Example.jpg",
   );
 });
 

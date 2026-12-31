@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.js";
 import { PAGE_CACHE_NAMESPACE } from "../src/shared/constants.js";
@@ -9,7 +9,7 @@ import {
 } from "../src/modules/providers/cursor.js";
 
 // WS39-43 backend parts:
-//  WS41 page-cache namespace bumped v6 -> v7 (one constant)
+//  WS41 page-cache namespace bumped v6 -> v8 (one constant)
 //  for discover/search/photographer keys; WS43 refresh=1/true
 //  bypasses the page-cache read and still stores the fresh
 //  page, invalid refresh is a 400; cursor-store failure stays
@@ -94,8 +94,8 @@ const staleEntry = (id, extra = {}) =>
     ...extra,
   });
 
-test("WS41: page-cache namespace is v7 from the single constant", () => {
-  assert.equal(PAGE_CACHE_NAMESPACE, "v7");
+test("WS41: page-cache namespace is v9 from the single constant", () => {
+  assert.equal(PAGE_CACHE_NAMESPACE, "v9");
 });
 
 test("WS43: parseRefresh accepts 1/true/0/false, rejects the rest", () => {
@@ -111,10 +111,10 @@ test("WS43: parseRefresh accepts 1/true/0/false, rejects the rest", () => {
   }
 });
 
-test("WS41/43 discover: v7 key served, v6 orphan ignored, refresh bypasses read and stores fresh", async () => {
+test("WS41/43 discover: v9 key served, v6 orphan ignored, refresh bypasses read and stores fresh", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:artic:all:p1:s6";
+  const key = "v9:discover:artic:all:p1:s6";
   kv.store.set("v5:discover:artic:all:p1:s6", staleEntry("v5-orphan"));
   kv.store.set(key, staleEntry("stale"));
   const path = "/v1/discover?provider=artic&pageSize=6";
@@ -138,7 +138,7 @@ test("WS41/43 discover: v7 key served, v6 orphan ignored, refresh bypasses read 
     assert.notEqual(body.data[0].id, "stale");
     assert.ok(
       kv.puts.some((put) => put.key === key),
-      "fresh page stored under the same v7 key",
+      "fresh page stored under the same v9 key",
     );
     assert.equal(
       JSON.parse(kv.store.get(key)).items[0].id,
@@ -157,10 +157,10 @@ test("WS41/43 discover: v7 key served, v6 orphan ignored, refresh bypasses read 
   );
 });
 
-test("WS41/43 search: v7 key, refresh=true bypasses read and stores fresh", async () => {
+test("WS41/43 search: v9 key, refresh=true bypasses read and stores fresh", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:search:artic:all:art:p1:s6";
+  const key = "v9:search:artic:all:art:p1:s6";
   kv.store.set(key, staleEntry("stale-search"));
   const path = "/v1/search?q=art&provider=artic&pageSize=6";
   await withFetch(articFetch, async () => {
@@ -176,10 +176,10 @@ test("WS41/43 search: v7 key, refresh=true bypasses read and stores fresh", asyn
   });
 });
 
-test("WS41/43 photographer: v7 key, refresh=1 bypasses read and stores fresh", async () => {
+test("WS41/43 photographer: v9 key, refresh=1 bypasses read and stores fresh", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:photographer:artic:40610:p1:s6";
+  const key = "v9:photographer:artic:40610:p1:s6";
   kv.store.set(
     key,
     staleEntry("stale-works", {
@@ -264,3 +264,4 @@ test("cursor retry semantics kept: KV failure is 503 retryable, restart:false", 
     },
   );
 });
+

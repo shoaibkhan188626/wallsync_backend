@@ -8,6 +8,7 @@ import {
   SUPPORTED_PROVIDERS,
   WALLPAPER_CATEGORIES,
   categoryFeedQuery,
+  USER_AGENT,
 } from "./shared/constants.js";
 import { TONES, COLOR_FILTERS } from "./modules/color/colorMath.js";
 import {
@@ -185,6 +186,37 @@ app.get("/img/artic/:imageId/:file", async (c) => {
   });
 });
 
+
+// Pixabay image proxy (see pixabayAdapter.js): Pixabay's API
+// terms require serving kept images from our own host with 24h
+// caching instead of permanent hotlinking. Fixed upstream host,
+// validated photo path only -- never a client-supplied URL.
+app.get("/img/pixabay/*", async (c) => {
+  const path = c.req.path.replace(/^\/img\/pixabay/, "");
+  if (!/^\/photo\/[A-Za-z0-9_\-./]+\.(?:jpg|jpeg|png|webp)$/.test(path) || path.includes("..")) {
+    return jsonError(c, "NOT_FOUND", "Unknown Pixabay image.", 404);
+  }
+  let upstream;
+  try {
+    upstream = await fetch(`https://cdn.pixabay.com${path}`, {
+      headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
+      cf: { cacheEverything: true, cacheTtl: 86400 },
+    });
+  } catch {
+    return jsonError(c, "UPSTREAM_ERROR", "Pixabay image unavailable.", 502);
+  }
+  const contentType = upstream.headers.get("content-type") || "";
+  if (!upstream.ok || !contentType.startsWith("image/")) {
+    return jsonError(c, "UPSTREAM_ERROR", "Pixabay image unavailable.", 502);
+  }
+  return new Response(upstream.body, {
+    status: 200,
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": "public, max-age=86400",
+    },
+  });
+});
 
 // Provider outcome contract, always present in feed meta (and
 // mirrored in photographer data): attempted/failed provider ids
@@ -1036,3 +1068,4 @@ app.onError((err, c) => {
 });
 
 export default app;
+

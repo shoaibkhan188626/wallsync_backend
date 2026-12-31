@@ -2,7 +2,9 @@
 
 Cloudflare Worker (Hono) aggregating wallpaper providers — NASA,
 Openverse, Wikimedia Commons, Unsplash, Art Institute of Chicago,
-iNaturalist, Smithsonian Open Access, and the WallSync AI pack
+iNaturalist, Smithsonian Open Access, the WallSync AI pack,
+Wallhaven and NexWall (gaming/anime), and Pixabay (abstract/art
+illustrations, key-gated)
 (Shoaib's own AI-generated gaming/anime/abstract wallpapers, served
 from a hosted manifest) — into one normalized,
 licence-checked feed for the WallSync app.
@@ -232,6 +234,9 @@ Secrets go in `.dev.vars` (gitignored — never commit it):
 
 ```
 UNSPLASH_ACCESS_KEY=...
+PIXABAY_API_KEY=   # abstract/art illustrations (free key)
+NEXWALL_API_KEY=   # optional; demo endpoint used without it
+WALLHAVEN_API_KEY= # optional; SFW search is keyless
 SMITHSONIAN_API_KEY=...
 ```
 

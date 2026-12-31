@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.js";
 import { aggregateFromProviders } from "../src/modules/providers/aggregate.js";
@@ -11,7 +11,7 @@ import {
   parseTokenCursor,
 } from "../src/modules/providers/cursor.js";
 
-// WS33–WS38 backend parts + Arena notes:
+// WS33Ã¢â‚¬â€œWS38 backend parts + Arena notes:
 //  WS33 inline cursor max 8KB; WS34 KV store above that with
 //  seen hashes preserved (never shed); WS35 expired KV cursor
 //  is an explicit recoverable restart signal; WS36 complete
@@ -132,7 +132,7 @@ test("config advertises the 8KB inline cursor limit", async () => {
 });
 
 // One provider, long ids, known-dark: full continuation state
-// encodes to ~8.3KB — just past the inline limit — while
+// encodes to ~8.3KB â€” just past the inline limit â€” while
 // shedding the 80 seen hashes would squeeze it to ~7.3KB.
 // WS34: seen must not be shed; the whole state goes to KV.
 function justOverInlineAdapters() {
@@ -165,7 +165,7 @@ test("state past 8KB inline goes to KV whole, seen hashes preserved", async () =
   );
   assert.ok(
     encodeCursor({ ...stored, seen: [] }).length <= MAX_CURSOR_LENGTH,
-    "shedding seen would have fit inline — proving it was not shed",
+    "shedding seen would have fit inline â€” proving it was not shed",
   );
   assert.equal(stored.seen.length, 80, "all seen hashes preserved (40 items x id+url)");
 
@@ -471,7 +471,7 @@ test("cache: legacy all-failed entry stored as partial is served non-partial", a
   const kv = fakeKv();
   const { ctx } = recordingCtx();
   kv.store.set(
-    "v7:discover:artic:all:p1:s20",
+    "v9:discover:artic:all:p1:s20",
     JSON.stringify({
       items: [],
       hasMore: false,

@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.js";
 import { SWR_REFRESH_FAILURE_BACKOFF_MS } from "../src/shared/constants.js";
@@ -63,7 +63,7 @@ const completeEntry = (id, freshUntil, staleUntil) => ({
 test("SWR: stale complete page serves instantly, revalidates in background, degraded refresh cannot downgrade it", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:unsplash:all:p1:s20";
+  const key = "v9:discover:unsplash:all:p1:s20";
   const now = Date.now();
   const stale = completeEntry("stale_complete", now - 1000, now + 3_600_000);
   kv.store.set(key, JSON.stringify(stale));
@@ -86,7 +86,7 @@ test("SWR: stale complete page serves instantly, revalidates in background, degr
 test("SWR: expired-beyond-stale and degraded entries revalidate in the foreground", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:unsplash:all:p1:s20";
+  const key = "v9:discover:unsplash:all:p1:s20";
   const now = Date.now();
   kv.store.set(
     key,
@@ -137,7 +137,7 @@ test("coalescing: concurrent identical misses share one provider aggregation", a
     for (const body of bodies) assert.equal(body.data.length, 6);
     assert.equal(upstream, 1, "one upstream fetch for three identical misses");
     await flush();
-    const put = kv.puts.find((entry) => entry.key === "v7:discover:artic:all:p1:s6");
+    const put = kv.puts.find((entry) => entry.key === "v9:discover:artic:all:p1:s6");
     assert.equal(put.ttlSeconds, 4500, "KV keeps complete page fresh+stale");
   } finally {
     globalThis.fetch = originalFetch;
@@ -242,7 +242,7 @@ async function silenceErrors(fn) {
 test("WS48: legacy timestamp-less entry expires, is not promoted fresh, and is replaced by a timestamped entry", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:artic:all:p1:s6";
+  const key = "v9:discover:artic:all:p1:s6";
   // Pre-SWR shape: complete page, no cache timestamps at all.
   kv.store.set(
     key,
@@ -288,7 +288,7 @@ test("WS48: legacy timestamp-less entry expires, is not promoted fresh, and is r
 test("WS48: legacy entry is not promoted into the isolate cache when the foreground load is degraded", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:unsplash:all:p1:s20";
+  const key = "v9:discover:unsplash:all:p1:s20";
   const legacy = {
     items: [{ id: "legacy_complete" }],
     hasMore: false,
@@ -299,7 +299,7 @@ test("WS48: legacy entry is not promoted into the isolate cache when the foregro
   };
   kv.store.set(key, JSON.stringify(legacy));
   // Unsplash unconfigured: foreground load is degraded and the
-  // guard keeps the legacy KV entry — but it must not be
+  // guard keeps the legacy KV entry â€” but it must not be
   // promoted to the isolate cache as fresh-forever, so the
   // next request loads in the foreground again instead of
   // serving the legacy page cached.
@@ -407,7 +407,7 @@ test("WS49: shorter concurrent 429 cooldown does not overwrite a longer one", as
 test("WS50: failed SWR background refresh backs off per key, stale keeps serving, refresh resumes after backoff", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:artic:all:p1:s20";
+  const key = "v9:discover:artic:all:p1:s20";
   const now = Date.now();
   kv.store.set(
     key,
@@ -464,13 +464,13 @@ test("WS51: degraded background store cannot downgrade a newer complete isolate 
     const guardRead = new Promise((resolve) => {
       releaseGuardRead = resolve;
     });
-    const key = "v7:discover:artic:all:p1:s6";
+    const key = "v9:discover:artic:all:p1:s6";
     const env = {
       CACHE: {
         get: async (k) => {
           getCalls += 1;
           // Call 1: page-cache read (miss). Call 2: the degraded
-          // store's strict guard read — held open while a newer
+          // store's strict guard read â€” held open while a newer
           // complete page lands, then answered with an older
           // complete entry (KV eventual consistency). Later
           // reads see the real store.

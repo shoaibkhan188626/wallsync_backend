@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { mapArticItem } from "../src/modules/providers/artic/articAdapter.js";
 import { mapInaturalistItem } from "../src/modules/providers/inaturalist/inaturalistAdapter.js";
@@ -74,12 +74,12 @@ const INAT_OBSERVATION = {
   ],
 };
 
-test("inaturalist: cc-by photo maps to large/original with CC BY 4.0", () => {
+test("inaturalist: cc-by photo maps to medium/original with CC BY 4.0", () => {
   const wallpaper = mapInaturalistItem(INAT_OBSERVATION);
   assert.ok(wallpaper);
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://inaturalist-open-data.s3.amazonaws.com/photos/357771622/large.jpeg",
+    "https://inaturalist-open-data.s3.amazonaws.com/photos/357771622/medium.jpeg",
   );
   assert.equal(
     wallpaper.source.originalUrl,

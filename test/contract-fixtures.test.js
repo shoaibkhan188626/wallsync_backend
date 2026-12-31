@@ -1,10 +1,10 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { generateContractFixtures } from "../scripts/generate-contract-fixtures.mjs";
 
 // WS26: committed contract fixtures must be exactly what the
-// real handlers generate today — regenerate in memory and
+// real handlers generate today â€” regenerate in memory and
 // compare, so fixtures can never silently drift or be
 // hand-edited into fiction. Frontend copies live at
 // __tests__/fixtures/contract/ in the app repo.
@@ -46,13 +46,13 @@ test("contract fixtures match backend-generated responses", async () => {
   );
   assert.equal(generated["cache-partial"].cache.ttlSeconds, 120);
   // WS41: page-cache keys carry the v7 namespace.
-  assert.match(generated["cache-partial"].cache.key, /^v7:discover:/);
+  assert.match(generated["cache-partial"].cache.key, /^v9:discover:/);
   // WS43 refresh: bypasses the cached page, stores fresh
   // under the same v7 key; plain repeat serves refreshed page.
   assert.equal(meta("refresh", 0).cached, false);
   assert.equal(meta("refresh", 1).cached, false);
   assert.equal(meta("refresh", 2).cached, true);
-  assert.match(generated.refresh.cache.key, /^v7:discover:/);
+  assert.match(generated.refresh.cache.key, /^v9:discover:/);
   assert.notDeepEqual(
     generated.refresh.responses[1].body.data.map((item) => item.id),
     generated.refresh.responses[0].body.data.map((item) => item.id),

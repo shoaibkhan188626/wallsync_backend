@@ -10,6 +10,12 @@ export const SUPPORTED_PROVIDERS = [
   // (AI_PACK_MANIFEST_URL). Env-gated: unconfigured = unavailable,
   // exactly like Smithsonian without its key.
   "wallsync-ai",
+  // Gaming/anime depth (WallSync is free, non-commercial):
+  // Wallhaven SFW catalogue + NexWall curated portraits.
+  "wallhaven",
+  "nexwall",
+  // Abstract/art illustrations, env-gated PIXABAY_API_KEY.
+  "pixabay",
 ];
 
 // Must match the app's category ids (WallSync src/utils/constants.js), minus "all".
@@ -83,9 +89,9 @@ export const CATEGORY_PROVIDER_ALLOWLIST = {
   wildlife: new Set(["inaturalist", "wikimedia", "openverse", "unsplash"]),
   travel: new Set(["wikimedia", "openverse", "unsplash"]),
   cinematic: new Set(["wikimedia", "openverse", "wallsync-ai", "unsplash"]),
-  abstract: new Set(["artic", "wikimedia", "openverse", "wallsync-ai", "unsplash"]),
-  gaming: new Set(["openverse", "wallsync-ai", "unsplash"]),
-  anime: new Set(["openverse", "wallsync-ai", "unsplash"]),
+  abstract: new Set(["artic", "wikimedia", "openverse", "wallsync-ai", "pixabay", "unsplash"]),
+  gaming: new Set(["wallhaven", "nexwall", "openverse", "wallsync-ai", "unsplash"]),
+  anime: new Set(["wallhaven", "nexwall", "openverse", "wallsync-ai", "unsplash"]),
 };
 
 export const BLOCKED_KEYWORDS = [
@@ -109,7 +115,7 @@ export const MIN_WALLPAPER_HEIGHT = 1080;
 // Gaming/anime are new cache keys (nothing stale to serve) and
 // the abstract query change ages out within the feed TTL, so
 // no namespace bump was needed for the category addition.
-export const PAGE_CACHE_NAMESPACE = "v7"; // v7: category provider allowlists + partial semantics
+export const PAGE_CACHE_NAMESPACE = "v9"; // v9: smaller grid previews (ai-pack thumbs, 500px wikimedia/openverse, inat medium)
 
 export const CACHE_TTL_SECONDS = {
   FEED: 900,
@@ -137,3 +143,4 @@ export const SWR_REFRESH_FAILURE_BACKOFF_MS = 20_000;
 
 export const USER_AGENT =
   "WallSync-API/1.0 (+https://github.com/shoaibkhan188626/wallsync_backend)";
+

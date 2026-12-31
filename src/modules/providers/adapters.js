@@ -6,6 +6,9 @@ import { articAdapter } from "./artic/articAdapter.js";
 import { inaturalistAdapter } from "./inaturalist/inaturalistAdapter.js";
 import { smithsonianAdapter } from "./smithsonian/smithsonianAdapter.js";
 import { aiPackAdapter } from "./wallsyncAi/aiPackAdapter.js";
+import { wallhavenAdapter } from "./wallhaven/wallhavenAdapter.js";
+import { nexwallAdapter } from "./nexwall/nexwallAdapter.js";
+import { pixabayAdapter } from "./pixabay/pixabayAdapter.js";
 import { matchesToneColor, normalizeHexColor } from "../color/colorMath.js";
 import { populateDominantColor } from "../color/dominantColor.js";
 
@@ -18,6 +21,9 @@ const ADAPTERS = {
   inaturalist: inaturalistAdapter,
   smithsonian: smithsonianAdapter,
   "wallsync-ai": aiPackAdapter,
+  wallhaven: wallhavenAdapter,
+  nexwall: nexwallAdapter,
+  pixabay: pixabayAdapter,
 };
 
 export function getProviderAdapter(providerName) {
@@ -52,4 +58,5 @@ export function getActiveAdapters(env, requestedProvider = "all") {
       : true,
   );
 }
+
 

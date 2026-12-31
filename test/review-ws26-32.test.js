@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import app from "../src/index.js";
 import { aggregateFromProviders } from "../src/modules/providers/aggregate.js";
@@ -10,7 +10,7 @@ import {
 import { parseCursor } from "../src/shared/validation.js";
 import { clearIsolateColorCache } from "../src/modules/color/dominantColor.js";
 
-// WS26–WS32 backend parts: cursor wire limit + server-side
+// WS26Ã¢â‚¬â€œWS32 backend parts: cursor wire limit + server-side
 // token fallback, photographer cursor continuation, empty
 // budget/deadline advance, distinct oversized-cursor code,
 // and cache-partial semantics.
@@ -149,7 +149,7 @@ test("oversized cursor: distinct CURSOR_TOO_LARGE everywhere", async () => {
 });
 
 // Huge deferred state: 8 providers, known-dark matched items
-// with long ids, pageSize 40 — deferred queue alone far
+// with long ids, pageSize 40 â€” deferred queue alone far
 // exceeds the 8KB inline limit.
 function hugeStateAdapters() {
   return ["a", "b", "c", "d", "e", "f", "g", "h"].map((name) =>
@@ -244,7 +244,7 @@ test("empty deadline page (complete failure) does not advance; retry recovers", 
   }));
   assert.deepEqual(first.items, []);
   // WS36 supersedes the old empty-deadline advance: every
-  // provider failed outright, so this is provider-failure —
+  // provider failed outright, so this is provider-failure â€”
   // not progress, not partial, no cursor, no segment advance.
   assert.equal(first.stopReason, "provider-failure");
   assert.equal(first.partial, false);
@@ -400,7 +400,7 @@ test("cache partial: short TTL, warnings preserved, not served complete", async 
 test("cache: degraded result never downgrades a complete cached page", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:artic:all:p1:s20";
+  const key = "v9:discover:artic:all:p1:s20";
   const complete = {
     items: [{ id: "artic_complete" }],
     hasMore: true,
@@ -442,7 +442,7 @@ test("cache: degraded result never downgrades a complete cached page", async () 
 test("cache: complete result upgrades a cached partial entry", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v7:discover:artic:all:p1:s6";
+  const key = "v9:discover:artic:all:p1:s6";
   const partialEntry = {
     items: [{ id: "artic_partial" }],
     hasMore: true,
