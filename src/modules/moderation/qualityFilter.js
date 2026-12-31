@@ -27,6 +27,26 @@ export const CATEGORY_KEYWORDS = {
   // "asian art" (museum board-game prints) matched gaming.
   gaming: ["gaming", "video game", "esports", "arcade", "pixel art", "retro gaming", "game controller", "console gaming", "cyberpunk", "mecha", "rpg", "boss fight", "samurai warrior", "dark fantasy"],
   anime: ["anime", "manga", "anime art", "anime girl", "anime boy", "anime illustration", "kawaii", "chibi", "shonen", "shojo"],
+  minimal: ["minimal", "minimalist", "minimalism", "simple", "negative space", "plain background"],
+  amoled: ["amoled", "oled", "black", "dark", "darkness", "pitch black", "true black"],
+  city: ["city", "skyline", "urban", "downtown", "street", "skyscraper", "cityscape", "metropolis"],
+  ocean: ["ocean", "sea", "waves", "wave", "underwater", "marine", "seascape", "tide"],
+  mountains: ["mountains", "mountain", "peak", "alpine", "summit", "mountain landscape", "himalayas", "andes", "alps"],
+  flowers: ["flowers", "flower", "bloom", "blossom", "rose", "tulip", "petal", "floral", "garden", "lavender", "sunflower", "cherry blossom"],
+  forest: ["forest", "trees", "tree", "woodland", "jungle", "pine", "woods", "rainforest"],
+  beach: ["beach", "coast", "shore", "sand", "seaside", "coastal", "tropical beach"],
+  technology: ["technology", "tech", "circuit", "computer", "robot", "digital", "cyber", "electronic", "motherboard", "futuristic"],
+  sports: ["sports", "sport", "athlete", "football", "soccer", "basketball", "tennis", "running", "stadium", "olympic", "cricket"],
+  food: ["food", "dish", "cuisine", "coffee", "fruit", "vegetable", "dessert", "cake", "pizza", "burger", "spices"],
+  art: ["art", "painting", "paintings", "artwork", "fine art", "oil painting", "watercolor", "portrait painting", "museum"],
+  gradient: ["gradient", "gradients", "color gradient", "colour gradient", "smooth gradient"],
+  neon: ["neon", "neon lights", "neon sign", "glow", "glowing", "cyberpunk", "neon city"],
+  retro: ["retro", "vintage", "nostalgia", "nostalgic", "old school", "synthwave", "vaporwave", "80s", "90s"],
+  music: ["music", "concert", "guitar", "piano", "violin", "singer", "band", "dj", "headphones", "vinyl"],
+  islamic: ["islamic", "mosque", "minaret", "islamic architecture", "islamic art", "calligraphy"],
+  winter: ["winter", "snow", "snowy", "frost", "ice", "frozen", "snowfall"],
+  autumn: ["autumn", "fall leaves", "autumn leaves", "fall foliage", "orange leaves"],
+  superhero: ["superhero", "superheroes", "comic", "comic book", "hero", "cape", "masked hero"],
 };
 
 function keywordRegex(keyword) {

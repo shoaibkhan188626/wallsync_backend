@@ -143,7 +143,11 @@ const TOKEN_TRANSLATIONS = new Map(Object.entries({
 const KEYWORD_TO_CATEGORY = new Map();
 for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
   for (const keyword of keywords) {
-    if (!keyword.includes(" ")) KEYWORD_TO_CATEGORY.set(keyword, category);
+    // First category wins: shared keywords (mountain, city, ocean)
+  // keep mapping to the original shelf, not the newer subset.
+  if (!keyword.includes(" ") && !KEYWORD_TO_CATEGORY.has(keyword)) {
+    KEYWORD_TO_CATEGORY.set(keyword, category);
+  }
   }
 }
 

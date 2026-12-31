@@ -257,10 +257,16 @@ app.get("/img/preview", async (c) => {
   let upstream;
   try {
     upstream = await fetch(target, {
-      redirect: "manual",
+      // Some providers 301 image URLs to a renamed slug on the
+      // same host (Wallpapers.com); follow, then re-check the
+      // final URL against the allowlist below.
+      redirect: "follow",
       headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
       cf: { cacheEverything: true, cacheTtl: 2592000 },
     });
+    if (!isAllowedPreviewUrl(upstream.url)) {
+      return jsonError(c, "NOT_FOUND", "Unknown preview image.", 404);
+    }
   } catch {
     return jsonError(c, "UPSTREAM_ERROR", "Preview image unavailable.", 502);
   }

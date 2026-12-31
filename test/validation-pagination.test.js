@@ -76,7 +76,7 @@ test("pagination slice, hasMore, cross-provider dedupe", () => {
 
 test("word-boundary classification and blocked keywords", () => {
   assert.deepEqual(extractCategories(["season", "card", "start"]), ["all"]);
-  assert.deepEqual(extractCategories(["sea", "car", "star"]), ["nature", "space", "automotive"]);
+  assert.deepEqual(extractCategories(["sea", "car", "star"]), ["nature", "space", "automotive", "ocean"]);
   const license = normalizeLicense({ provider: "openverse", rawLicense: "by", rawVersion: "4.0" });
   const mk = (title, width = 1080, height = 1920) => ({
     source: { previewUrl: "https://x/p.jpg" }, license,

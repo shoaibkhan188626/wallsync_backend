@@ -25,9 +25,7 @@ export function pixabayUrl({ query, category, page, pageSize, env }) {
   url.searchParams.set("key", env.PIXABAY_API_KEY);
   url.searchParams.set(
     "q",
-    category === "abstract"
-      ? "abstract art"
-      : String(query || "abstract art").trim(),
+    String(query || "abstract art").trim(),
   );
   url.searchParams.set("image_type", "illustration");
   url.searchParams.set("orientation", "vertical");
@@ -78,7 +76,7 @@ export function mapPixabayItem(row, categoryHint = null, categoryFromQuery = fal
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean),
-    "abstract",
+    categoryHint || "abstract",
     "digital art",
   ];
   const user = cleanIdentity(row.user);

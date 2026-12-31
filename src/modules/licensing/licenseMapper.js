@@ -55,6 +55,30 @@ const LICENSE_CATALOG = {
     redistributionAllowed: true,
     attributionRequired: false,
   },
+  alphacoders: {
+    // Personal keys are for personal use and open source
+    // projects; monetized commercial use needs a negotiated
+    // key. WallSync is free, no ads, no sales -- no commercial
+    // or redistribution claim is made.
+    type: "Alpha Coders API Terms (personal, non-commercial)",
+    url: "https://api.alphacoders.com/api/instructions",
+    commercialUse: false,
+    redistributionAllowed: false,
+    freeAppUse: true,
+    attributionRequired: true,
+  },
+  wallpaperscom: {
+    // API responses free to use; images carry the licence on
+    // each wallpaper page (most free with attribution) and
+    // linking back to credit_url is required. No commercial
+    // or redistribution claim is made.
+    type: "Wallpapers.com API Terms (free with attribution)",
+    url: "https://wallpapers.com/api/docs/",
+    commercialUse: false,
+    redistributionAllowed: false,
+    freeAppUse: true,
+    attributionRequired: true,
+  },
   pixabay: {
     type: "Pixabay Content License",
     url: "https://pixabay.com/service/license-summary/",
@@ -143,7 +167,7 @@ export function normalizeLicense({
     // item payload through nasaItemLicense().
     return null;
   }
-  if (["unsplash", "wallhaven", "nexwall", "pixabay"].includes(provider)) {
+  if (["unsplash", "wallhaven", "nexwall", "pixabay", "alphacoders", "wallpaperscom"].includes(provider)) {
     return {
       ...LICENSE_CATALOG[provider],
       verifiedAt: new Date().toISOString(),

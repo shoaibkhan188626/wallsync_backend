@@ -19,7 +19,16 @@ export const PREVIEW_PROXY_HOSTS = new Set([
   "img.kodnextech.com",
   "cdn.pixabay.com",
   "ids.si.edu",
+  "mfiles.alphacoders.com",
+  "wallpapers.com",
 ]);
+
+// Path restrictions for hosts that also serve non-image routes:
+// the proxy must never become a general fetcher for them.
+const PREVIEW_PROXY_PATHS = {
+  "wallpapers.com": /^\/images\/thumbnail\//,
+  "mfiles.alphacoders.com": /^\/\d+\/thumb-/,
+};
 
 export function isAllowedPreviewUrl(value) {
   if (typeof value !== "string" || !value) return false;
@@ -28,6 +37,8 @@ export function isAllowedPreviewUrl(value) {
     return (
       url.protocol === "https:" &&
       PREVIEW_PROXY_HOSTS.has(url.hostname) &&
+      (!PREVIEW_PROXY_PATHS[url.hostname] ||
+        PREVIEW_PROXY_PATHS[url.hostname].test(url.pathname)) &&
       !url.username &&
       !url.password &&
       !url.port

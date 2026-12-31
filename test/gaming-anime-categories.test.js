@@ -27,7 +27,7 @@ test("categories: gaming and anime join the app list, abstract kept", () => {
   for (const id of ["abstract", "gaming", "anime"]) {
     assert.ok(WALLPAPER_CATEGORIES.includes(id), id);
   }
-  assert.equal(WALLPAPER_CATEGORIES.length, 10);
+  assert.equal(WALLPAPER_CATEGORIES.length, 30);
 });
 
 test("category feed queries: illustration-led categories avoid 'photography'", () => {

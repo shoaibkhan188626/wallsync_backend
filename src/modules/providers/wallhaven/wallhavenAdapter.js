@@ -37,7 +37,9 @@ export function wallhavenUrl({ query, category, page, env }) {
       ? "video game"
       : category === "anime"
         ? ""
-        : String(query || "").trim();
+        : category
+          ? category
+          : String(query || "").trim();
   if (q) url.searchParams.set("q", q);
   if (env?.WALLHAVEN_API_KEY) {
     url.searchParams.set("apikey", env.WALLHAVEN_API_KEY);
@@ -57,7 +59,9 @@ export function mapWallhavenItem(row, categoryHint = null, categoryFromQuery = f
       ? ["anime", "anime illustration"]
       : category === "gaming"
         ? ["gaming", "video game"]
-        : ["wallpaper art", "digital art"];
+        : category
+          ? [category, "wallpaper art"]
+          : ["wallpaper art", "digital art"];
   const title =
     category === "anime"
       ? `Anime wallpaper ${row.id}`

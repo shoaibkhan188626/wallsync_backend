@@ -9,6 +9,8 @@ import { aiPackAdapter } from "./wallsyncAi/aiPackAdapter.js";
 import { wallhavenAdapter } from "./wallhaven/wallhavenAdapter.js";
 import { nexwallAdapter } from "./nexwall/nexwallAdapter.js";
 import { pixabayAdapter } from "./pixabay/pixabayAdapter.js";
+import { alphacodersAdapter } from "./alphacoders/alphacodersAdapter.js";
+import { wallpaperscomAdapter } from "./wallpaperscom/wallpaperscomAdapter.js";
 import { matchesToneColor, normalizeHexColor } from "../color/colorMath.js";
 import { populateDominantColor } from "../color/dominantColor.js";
 
@@ -24,6 +26,8 @@ const ADAPTERS = {
   wallhaven: wallhavenAdapter,
   nexwall: nexwallAdapter,
   pixabay: pixabayAdapter,
+  alphacoders: alphacodersAdapter,
+  wallpaperscom: wallpaperscomAdapter,
 };
 
 export function getProviderAdapter(providerName) {

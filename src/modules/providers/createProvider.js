@@ -283,9 +283,11 @@ export function createProvider({
   popularQuery = null,
   isConfigured = null,
   headers = null,
+  fallbackHeaders = null,
   buildSearchUrl,
   buildPopularUrl = null,
   extractItems,
+  prepareItems = null,
   mapItem,
   recordDownload = null,
   photographer = null,
@@ -296,10 +298,23 @@ export function createProvider({
     }
     const url = buildUrl({ query, category, page, pageSize, env });
     // headers(env) may be async (Openverse OAuth token exchange).
-    let json = await fetchJson(name, url, {
-      headers: headers ? await headers(env) : {},
-      signal,
-    });
+    let json;
+    try {
+      json = await fetchJson(name, url, {
+        headers: headers ? await headers(env) : {},
+        signal,
+      });
+    } catch (error) {
+      // Optional one-shot fallback (Wallpapers.com: a key minted
+      // for their other API is rejected by the read API, while
+      // anonymous calls work). Never on abort/timeout.
+      if (!fallbackHeaders || signal?.aborted || /timed out/.test(error.message)) throw error;
+      providerCooldowns.delete(name);
+      json = await fetchJson(name, url, {
+        headers: await fallbackHeaders(env),
+        signal,
+      });
+    }
     // Wikimedia CirrusSearch sheds load with HTTP 200 +
     // {error:{code:"cirrussearch-too-busy-error"}} on roughly
     // half of searches (verified live 2026-12-30). Treating
@@ -316,13 +331,18 @@ export function createProvider({
     if (String(json?.error?.code || "").includes("too-busy")) {
       throw new Error(`${name} API error: search too busy`);
     }
-    const items = extractItems(json) || [];
+    const extracted = extractItems(json, { query, category, page, pageSize, env }) || [];
+    // Optional async enrichment/filter (e.g. Wallpapers.com
+    // dimension verification) before mapping/gating.
+    const items = prepareItems
+      ? await prepareItems(extracted, { query, category, page, pageSize, env, signal })
+      : extracted;
     const mapped = items
       .map((item) => mapItem(item, category, categoryFromQuery, env))
       .filter(Boolean);
     // Yield log: distinguishes "upstream empty" from "all hits
     // filtered by the quality gate" (Pixabay 2026-12-31) in tail.
-    console.log(`[provider:${name}] raw=${items.length} mapped=${mapped.length}`);
+    console.log(`[provider:${name}] raw=${extracted.length} mapped=${mapped.length}`);
     return mapped;
   }
 
@@ -418,7 +438,7 @@ export function createProvider({
           headers: headers ? await headers(env) : {},
           signal,
         });
-        return (extractItems(json) || [])
+        return (extractItems(json, { page, pageSize, env }) || [])
           .map((raw) => ({ raw, wallpaper: mapItem(raw, null, false, env) }))
           .filter(
             ({ raw, wallpaper }) =>

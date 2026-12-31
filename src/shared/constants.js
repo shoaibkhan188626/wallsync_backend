@@ -16,6 +16,10 @@ export const SUPPORTED_PROVIDERS = [
   "nexwall",
   // Abstract/art illustrations, env-gated PIXABAY_API_KEY.
   "pixabay",
+  // Gaming/anime mobile wallpapers, env-gated ALPHACODERS_API_KEY.
+  "alphacoders",
+  // General catalogue, env-gated WALLPAPERSCOM_API_KEY.
+  "wallpaperscom",
 ];
 
 // Must match the app's category ids (WallSync src/utils/constants.js), minus "all".
@@ -30,6 +34,34 @@ export const WALLPAPER_CATEGORIES = [
   "abstract",
   "gaming",
   "anime",
+  // Style/subject shelves added 2026-12-31: subsets of the
+  // photographic categories (city/ocean/mountains/flowers/
+  // forest/beach/winter/autumn) and style shelves (minimal/
+  // amoled/gradient/neon/retro) are how wallpaper users
+  // actually browse, even though they overlap nature/
+  // architecture/abstract. Duplicates of existing shelves
+  // (cars=automotive, animals=wildlife, movies=cinematic)
+  // deliberately not added.
+  "minimal",
+  "amoled",
+  "city",
+  "ocean",
+  "mountains",
+  "flowers",
+  "forest",
+  "beach",
+  "technology",
+  "sports",
+  "food",
+  "art",
+  "gradient",
+  "neon",
+  "retro",
+  "music",
+  "islamic",
+  "winter",
+  "autumn",
+  "superhero",
 ];
 
 // Discover query per category. The photographic categories keep
@@ -50,6 +82,30 @@ export const CATEGORY_FEED_QUERIES = {
   abstract: "abstract art",
   gaming: "video game art",
   anime: "anime illustration",
+  minimal: "minimal wallpaper",
+  amoled: "black dark wallpaper",
+  city: "city skyline night",
+  ocean: "ocean waves",
+  mountains: "mountain landscape",
+  flowers: "flowers bloom",
+  forest: "forest trees",
+  beach: "beach coast",
+  technology: "technology circuit",
+  sports: "sports athlete",
+  food: "food dish",
+  art: "art painting",
+  gradient: "gradient abstract",
+  neon: "neon lights city",
+  retro: "retro vintage",
+  music: "music concert guitar",
+  // Mosque architecture / calligraphy-adjacent photography;
+  // generic query, no religious text or figures.
+  islamic: "mosque architecture",
+  winter: "winter snow landscape",
+  autumn: "autumn leaves forest",
+  // Generic vocabulary only, same IP guard as gaming: no
+  // franchise/character names in the query.
+  superhero: "superhero art",
 };
 
 export function categoryFeedQuery(category) {
@@ -61,8 +117,8 @@ export function categoryFeedQuery(category) {
 // for these (illustration / digitized_artwork); abstract keeps
 // photograph too, since texture/gradient photography is a real
 // part of that feed.
-export const ILLUSTRATION_CATEGORIES = new Set(["gaming", "anime"]);
-export const ART_CATEGORIES = new Set(["gaming", "anime", "abstract"]);
+export const ILLUSTRATION_CATEGORIES = new Set(["gaming", "anime", "superhero"]);
+export const ART_CATEGORIES = new Set(["gaming", "anime", "abstract", "art", "gradient", "minimal", "neon", "retro", "superhero"]);
 
 // Category feeds restricted to providers whose gaming yield is
 // licence-clean art. Verified live 2026-12-26: Wikimedia's
@@ -82,16 +138,40 @@ export const CATEGORY_PROVIDER_ALLOWLIST = {
   // paintings, Travel led with "The Traveler" painting,
   // Wildlife carried carved artefacts). Art-led categories
   // keep the museum, capped by the museum page share.
-  nature: new Set(["wikimedia", "openverse", "inaturalist", "unsplash"]),
-  architecture: new Set(["wikimedia", "openverse", "unsplash"]),
-  space: new Set(["nasa", "wikimedia", "openverse", "unsplash"]),
-  automotive: new Set(["wikimedia", "openverse", "unsplash"]),
-  wildlife: new Set(["inaturalist", "wikimedia", "openverse", "unsplash"]),
-  travel: new Set(["wikimedia", "openverse", "unsplash"]),
-  cinematic: new Set(["wikimedia", "openverse", "wallsync-ai", "unsplash"]),
-  abstract: new Set(["artic", "wikimedia", "openverse", "wallsync-ai", "pixabay", "unsplash"]),
-  gaming: new Set(["wallhaven", "nexwall", "openverse", "wallsync-ai", "unsplash"]),
-  anime: new Set(["wallhaven", "nexwall", "openverse", "wallsync-ai", "unsplash"]),
+  nature: new Set(["wikimedia", "openverse", "inaturalist", "unsplash", "wallpaperscom"]),
+  architecture: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  space: new Set(["nasa", "wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  automotive: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  wildlife: new Set(["inaturalist", "wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  travel: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  cinematic: new Set(["wikimedia", "openverse", "wallsync-ai", "unsplash", "wallpaperscom"]),
+  abstract: new Set(["artic", "wikimedia", "openverse", "wallsync-ai", "pixabay", "unsplash", "wallpaperscom"]),
+  gaming: new Set(["wallhaven", "nexwall", "openverse", "wallsync-ai", "unsplash", "alphacoders"]),
+  anime: new Set(["wallhaven", "nexwall", "openverse", "wallsync-ai", "unsplash", "alphacoders"]),
+  // 2026-12-31 shelves: photographic subjects stay on photo
+  // providers (+ wallpaperscom general catalogue); style/art
+  // shelves add the illustration/wallpaper catalogues. Museum
+  // providers only where paintings belong (art).
+  minimal: new Set(["unsplash", "openverse", "wikimedia", "pixabay", "wallhaven", "nexwall", "wallpaperscom"]),
+  amoled: new Set(["unsplash", "pixabay", "wallhaven", "nexwall", "alphacoders", "wallpaperscom"]),
+  city: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom", "wallhaven"]),
+  ocean: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom", "inaturalist"]),
+  mountains: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  flowers: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom", "inaturalist"]),
+  forest: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom", "inaturalist"]),
+  beach: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  technology: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom", "pixabay"]),
+  sports: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  food: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  art: new Set(["artic", "smithsonian", "wikimedia", "openverse", "pixabay", "unsplash", "wallpaperscom"]),
+  gradient: new Set(["pixabay", "unsplash", "openverse", "wallhaven", "nexwall", "wallpaperscom"]),
+  neon: new Set(["unsplash", "openverse", "pixabay", "wallhaven", "nexwall", "alphacoders", "wallpaperscom"]),
+  retro: new Set(["wikimedia", "openverse", "unsplash", "pixabay", "wallhaven", "nexwall", "wallpaperscom"]),
+  music: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  islamic: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  winter: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  autumn: new Set(["wikimedia", "openverse", "unsplash", "wallpaperscom"]),
+  superhero: new Set(["wallhaven", "nexwall", "alphacoders", "openverse", "wallpaperscom"]),
 };
 
 export const BLOCKED_KEYWORDS = [
@@ -115,7 +195,7 @@ export const MIN_WALLPAPER_HEIGHT = 1080;
 // Gaming/anime are new cache keys (nothing stale to serve) and
 // the abstract query change ages out within the feed TTL, so
 // no namespace bump was needed for the category addition.
-export const PAGE_CACHE_NAMESPACE = "v11"; // v11: pixabay get-url proxy fix, openverse KV token
+export const PAGE_CACHE_NAMESPACE = "v13"; // v13: expanded category shelves
 
 export const CACHE_TTL_SECONDS = {
   FEED: 900,

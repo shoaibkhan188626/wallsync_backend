@@ -23,12 +23,7 @@ export function nexwallUrl({ query, category, page, pageSize, env }) {
   const url = new URL(
     hasKey ? `${NEXWALL_BASE}/wallpapers` : `${NEXWALL_BASE}/demo/wallpapers`,
   );
-  const search =
-    category === "anime"
-      ? "anime"
-      : category === "gaming"
-        ? "gaming"
-        : String(query || "").trim();
+  const search = category ? category : String(query || "").trim();
   if (search) url.searchParams.set("search", search.slice(0, 100));
   url.searchParams.set("sort", "popular");
   url.searchParams.set("type", "image");
@@ -54,6 +49,9 @@ export function mapNexwallItem(row, categoryHint = null, categoryFromQuery = fal
     categoryName,
     ...(categoryHint === "gaming" ? ["gaming", "video game"] : []),
     ...(categoryHint === "anime" ? ["anime"] : []),
+    ...(categoryHint && categoryHint !== "gaming" && categoryHint !== "anime"
+      ? [categoryHint]
+      : []),
   ].filter(Boolean);
   return buildWallpaper({
     id: `nexwall_${row.id}`,

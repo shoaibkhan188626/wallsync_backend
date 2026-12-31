@@ -55,7 +55,7 @@
             "metadata": {
               "title": "Art 1",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -100,7 +100,7 @@
             "metadata": {
               "title": "Art 2",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -145,7 +145,7 @@
             "metadata": {
               "title": "Art 3",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -190,7 +190,7 @@
             "metadata": {
               "title": "Art 4",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -235,7 +235,7 @@
             "metadata": {
               "title": "Art 5",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -280,7 +280,7 @@
             "metadata": {
               "title": "Art 6",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -348,7 +348,7 @@
             "metadata": {
               "title": "Art 81",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -393,7 +393,7 @@
             "metadata": {
               "title": "Art 82",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -438,7 +438,7 @@
             "metadata": {
               "title": "Art 83",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -483,7 +483,7 @@
             "metadata": {
               "title": "Art 84",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -528,7 +528,7 @@
             "metadata": {
               "title": "Art 85",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -573,7 +573,7 @@
             "metadata": {
               "title": "Art 86",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -641,7 +641,7 @@
             "metadata": {
               "title": "Art 81",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -686,7 +686,7 @@
             "metadata": {
               "title": "Art 82",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -731,7 +731,7 @@
             "metadata": {
               "title": "Art 83",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -776,7 +776,7 @@
             "metadata": {
               "title": "Art 84",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -821,7 +821,7 @@
             "metadata": {
               "title": "Art 85",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -866,7 +866,7 @@
             "metadata": {
               "title": "Art 86",
               "categories": [
-                "all"
+                "art"
               ],
               "width": 2000,
               "height": 2600,
@@ -902,7 +902,7 @@
     }
   ],
   "cache": {
-    "key": "v11:discover:artic:all:p1:s6",
+    "key": "v13:discover:artic:all:p1:s6",
     "ttlSeconds": 4500
   }
 }
