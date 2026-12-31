@@ -83,7 +83,7 @@ export async function openverseAuthHeaders(
 // and 1920px (applied original) are standard Wikimedia thumb
 // widths. Filename encoding is
 // preserved exactly as it appears in the original URL.
-export function wikimediaThumbUrl(url, width = 500) {
+export function wikimediaThumbUrl(url, width = 330) {
   if (!url) return null;
   let parsed;
   try {

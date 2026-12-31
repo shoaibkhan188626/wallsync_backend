@@ -57,7 +57,7 @@ export function pixabayProxyUrl(rawUrl, env) {
 
 export function mapPixabayItem(row, categoryHint = null, categoryFromQuery = false, env) {
   if (!row?.id) return null;
-  const previewUrl = pixabayProxyUrl(row.webformatURL || row.previewURL, env);
+  const previewUrl = pixabayProxyUrl((row.webformatURL || "").replace(/_640(\.[a-z]+)$/i, "_340$1") || row.previewURL, env); // 340px CDN variant for grid, webformat 640 only as original fallback
   const originalUrl = pixabayProxyUrl(row.largeImageURL || row.webformatURL, env);
   if (!previewUrl || !originalUrl) return null;
   const tags = [

@@ -23,12 +23,12 @@ const WIKIMEDIA_ITEM = {
   tags: [{ name: "car" }],
 };
 
-test("openverse: Wikimedia item previews via 500px thumb, original capped at 1920px", () => {
+test("openverse: Wikimedia item previews via 330px thumb, original capped at 1920px", () => {
   const wallpaper = mapOpenverseItem(WIKIMEDIA_ITEM);
   assert.ok(wallpaper);
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Lamborghini_Aventador_LP700-4_Pogtador_%282%29.jpg/500px-Lamborghini_Aventador_LP700-4_Pogtador_%282%29.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/d/df/Lamborghini_Aventador_LP700-4_Pogtador_%282%29.jpg/330px-Lamborghini_Aventador_LP700-4_Pogtador_%282%29.jpg",
   );
   // Source is 3456px wide; the native file can be tens of MB, so
   // the applied rendition is the 1920px thumb bucket.

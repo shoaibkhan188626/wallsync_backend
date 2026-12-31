@@ -69,7 +69,7 @@ export function mapWallhavenItem(row, categoryHint = null, categoryFromQuery = f
     source: {
       provider: "wallhaven",
       externalId: String(row.id),
-      previewUrl: row.thumbs?.large || row.thumbs?.original || row.path,
+      previewUrl: row.thumbs?.small || row.thumbs?.large || row.thumbs?.original || row.path,
       originalUrl: row.path,
       photographer: "Wallhaven community",
       photographerInfo: photographerInfo(),

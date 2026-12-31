@@ -130,7 +130,7 @@ test("openverse: small Wikimedia original (<=1920px) is served native", () => {
   );
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/500px-Example.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/330px-Example.jpg",
   );
 });
 

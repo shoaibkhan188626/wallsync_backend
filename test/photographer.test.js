@@ -802,7 +802,7 @@ test("endpoint: provider failure is empty provider-failure page with warning", a
 test("endpoint: cached page served from KV with photographer intact", async () => {
   const store = new Map();
   store.set(
-    "v9:photographer:artic:40610:p1:s20",
+    "v10:photographer:artic:40610:p1:s20",
     JSON.stringify({
       items: [{ id: "artic_1" }],
       hasMore: true,

@@ -56,7 +56,7 @@ export function mapSmithsonianItem(
   // 985x1280 (123KB), and the unsuffixed original is itself
   // capped at 1539x2000 (278KB). Preview at /1280.
   const previewUrl = media.thumbnail
-    ? media.thumbnail.replace(/\/\d+$/, "/1280")
+    ? media.thumbnail.replace(/\/\d+$/, "/800")
     : originalUrl;
   const artist = (row.content?.freetext?.name || []).find(
     (entry) => entry?.label === "Artist",

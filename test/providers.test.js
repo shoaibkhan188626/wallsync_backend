@@ -29,7 +29,7 @@ test("artic: public-domain work maps to proxied preview/original with CC0", () =
   assert.ok(wallpaper);
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://wallsync-api.shoaibkhan.workers.dev/img/artic/7b7a6f39-1cd8-ea2f-9811-18b0e23edac0/843.jpg",
+    "https://wallsync-api.shoaibkhan.workers.dev/img/artic/7b7a6f39-1cd8-ea2f-9811-18b0e23edac0/400.jpg",
   );
   assert.equal(
     wallpaper.source.originalUrl,
@@ -157,7 +157,7 @@ test("smithsonian: CC0 media maps with 1280px preview derivative", () => {
   assert.ok(wallpaper);
   assert.equal(
     wallpaper.source.previewUrl,
-    "https://ids.si.edu/ids/deliveryService/id/ark:/65665/m31d4da985f0564840abbf2e5ee2f1efc2/1280",
+    "https://ids.si.edu/ids/deliveryService/id/ark:/65665/m31d4da985f0564840abbf2e5ee2f1efc2/800",
   );
   assert.equal(
     wallpaper.source.originalUrl,

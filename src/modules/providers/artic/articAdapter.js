@@ -20,7 +20,7 @@ const IIIF_BASE = "https://www.artic.edu/iiif/2";
 // already-installed apps without a rebuild and keeps the upstream
 // URL shape server-side. PUBLIC_BASE_URL (Worker var) overrides
 // the production default for local/staging Workers.
-export const ARTIC_IMAGE_WIDTHS = new Set([128, 843, 1686]);
+export const ARTIC_IMAGE_WIDTHS = new Set([128, 400, 843, 1686]);
 const ARTIC_IMAGE_ID_PATTERN = /^[A-Za-z0-9-]{3,64}$/;
 const DEFAULT_PUBLIC_BASE_URL = "https://wallsync-api.shoaibkhan.workers.dev";
 
@@ -68,7 +68,7 @@ export function mapArticItem(item, categoryHint = null, categoryFromQuery = fals
   // do not "fix" this to 2160. The 843px preview (~200KB sample)
   // is sharp on a grid card and slightly soft full-screen, which
   // is the trade-off against previewing the 1686px file in-feed.
-  const previewUrl = articProxyUrl(item.image_id, 843, env);
+  const previewUrl = articProxyUrl(item.image_id, 400, env);
   const originalUrl = articProxyUrl(item.image_id, 1686, env);
   const tags = [
     ...(Array.isArray(item.subject_titles) ? item.subject_titles : []),

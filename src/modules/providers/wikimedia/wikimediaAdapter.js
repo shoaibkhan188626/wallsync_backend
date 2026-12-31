@@ -191,6 +191,6 @@ function wikimediaSearchUrl({ terms, page, pageSize }) {
   url.searchParams.set("iiprop", "url|size|extmetadata");
   // 960 is a standard thumb width; asking for 900 bucketed
   // up to 960 anyway, so request what is actually served.
-  url.searchParams.set("iiurlwidth", "500"); // 500px is a served bucket (~140KB); 640 buckets up to the 960px file (~460KB), verified live 2026-12-31
+  url.searchParams.set("iiurlwidth", "330"); // 330px standard bucket (~56KB sample vs 128KB at 500px, verified live 2026-12-31); 400/320 are rejected, 640 buckets up to 960px
   return url.toString();
 }

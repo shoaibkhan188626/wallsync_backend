@@ -46,13 +46,13 @@ test("contract fixtures match backend-generated responses", async () => {
   );
   assert.equal(generated["cache-partial"].cache.ttlSeconds, 120);
   // WS41: page-cache keys carry the v7 namespace.
-  assert.match(generated["cache-partial"].cache.key, /^v9:discover:/);
+  assert.match(generated["cache-partial"].cache.key, /^v10:discover:/);
   // WS43 refresh: bypasses the cached page, stores fresh
   // under the same v7 key; plain repeat serves refreshed page.
   assert.equal(meta("refresh", 0).cached, false);
   assert.equal(meta("refresh", 1).cached, false);
   assert.equal(meta("refresh", 2).cached, true);
-  assert.match(generated.refresh.cache.key, /^v9:discover:/);
+  assert.match(generated.refresh.cache.key, /^v10:discover:/);
   assert.notDeepEqual(
     generated.refresh.responses[1].body.data.map((item) => item.id),
     generated.refresh.responses[0].body.data.map((item) => item.id),

@@ -115,7 +115,7 @@ export const MIN_WALLPAPER_HEIGHT = 1080;
 // Gaming/anime are new cache keys (nothing stale to serve) and
 // the abstract query change ages out within the feed TTL, so
 // no namespace bump was needed for the category addition.
-export const PAGE_CACHE_NAMESPACE = "v9"; // v9: smaller grid previews (ai-pack thumbs, 500px wikimedia/openverse, inat medium)
+export const PAGE_CACHE_NAMESPACE = "v10"; // v10: smallest previews everywhere (artic 400, wikimedia/openverse 330, smithsonian 800, pixabay 340, wallhaven small, nexwall proxied)
 
 export const CACHE_TTL_SECONDS = {
   FEED: 900,

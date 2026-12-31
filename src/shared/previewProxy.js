@@ -16,6 +16,8 @@ export const PREVIEW_PROXY_HOSTS = new Set([
   "static.inaturalist.org",
   "inaturalist-open-data.s3.amazonaws.com",
   "nexwall.kodnextech.com",
+  "img.kodnextech.com",
+  "cdn.pixabay.com",
   "ids.si.edu",
 ]);
 

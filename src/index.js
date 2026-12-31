@@ -178,7 +178,26 @@ app.get("/img/artic/:imageId/:file", async (c) => {
   } catch {
     return jsonError(c, "UPSTREAM_ERROR", "Art Institute image unavailable.", 502);
   }
-  const contentType = upstream.headers.get("content-type") || "";
+  let contentType = upstream.headers.get("content-type") || "";
+  if ((!upstream.ok || !contentType.startsWith("image/")) && width === 400) {
+    // 400px is the grid preview width; if IIIF ever rejects it for an
+    // image, fall back to the verified 843px rendition instead of a
+    // blank card.
+    try {
+      upstream = await fetch(articIiifUrl(imageId, 843), {
+        headers: {
+          "User-Agent": "okhttp/4.12.0",
+          "AIC-User-Agent":
+            "WallSync-API/1.0 (+https://github.com/shoaibkhan188626/wallsync_backend)",
+          Accept: "image/jpeg",
+        },
+        cf: { cacheEverything: true, cacheTtl: 86400 },
+      });
+      contentType = upstream.headers.get("content-type") || "";
+    } catch {
+      return jsonError(c, "UPSTREAM_ERROR", "Art Institute image unavailable.", 502);
+    }
+  }
   if (!upstream.ok || !contentType.startsWith("image/")) {
     return jsonError(c, "UPSTREAM_ERROR", "Art Institute image unavailable.", 502);
   }
