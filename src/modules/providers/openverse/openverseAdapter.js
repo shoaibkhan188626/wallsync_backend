@@ -44,6 +44,23 @@ export async function openverseAuthHeaders(
   ) {
     return { Authorization: `Bearer ${openverseTokenCache.token}` };
   }
+  // KV-persisted token: the token endpoint itself 429s from shared
+  // Worker egress IPs (live 2026-12-31: exchange HTTP 429, then
+  // anonymous search 429), so an isolate-local cache that must
+  // re-exchange on every cold isolate never gets a token. A token
+  // lives ~12h; caching it in KV makes exchange rare and lets a
+  // token seeded once serve every isolate until expiry.
+  try {
+    const cached = await env?.CACHE?.get("openverse:token:v1", "json");
+    if (cached?.token && Number(cached.expiresAt) > now + 60_000) {
+      openverseTokenCache = {
+        clientId,
+        token: cached.token,
+        expiresAt: Number(cached.expiresAt),
+      };
+      return { Authorization: `Bearer ${cached.token}` };
+    }
+  } catch { /* KV miss/error: fall through to exchange */ }
   try {
     const response = await fetchImpl(OPENVERSE_TOKEN_URL, {
       method: "POST",
@@ -64,6 +81,13 @@ export async function openverseAuthHeaders(
       token: json.access_token,
       expiresAt: now + ttlMs,
     };
+    try {
+      await env?.CACHE?.put(
+        "openverse:token:v1",
+        JSON.stringify({ token: json.access_token, expiresAt: now + ttlMs }),
+        { expirationTtl: Math.max(Math.floor(ttlMs / 1000) - 120, 60) },
+      );
+    } catch { /* isolate cache still holds it */ }
     return { Authorization: `Bearer ${json.access_token}` };
   } catch (error) {
     console.warn(

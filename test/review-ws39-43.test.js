@@ -94,8 +94,8 @@ const staleEntry = (id, extra = {}) =>
     ...extra,
   });
 
-test("WS41: page-cache namespace is v10 from the single constant", () => {
-  assert.equal(PAGE_CACHE_NAMESPACE, "v10");
+test("WS41: page-cache namespace is v11 from the single constant", () => {
+  assert.equal(PAGE_CACHE_NAMESPACE, "v11");
 });
 
 test("WS43: parseRefresh accepts 1/true/0/false, rejects the rest", () => {
@@ -111,10 +111,10 @@ test("WS43: parseRefresh accepts 1/true/0/false, rejects the rest", () => {
   }
 });
 
-test("WS41/43 discover: v10 key served, v6 orphan ignored, refresh bypasses read and stores fresh", async () => {
+test("WS41/43 discover: v11 key served, v6 orphan ignored, refresh bypasses read and stores fresh", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v10:discover:artic:all:p1:s6";
+  const key = "v11:discover:artic:all:p1:s6";
   kv.store.set("v5:discover:artic:all:p1:s6", staleEntry("v5-orphan"));
   kv.store.set(key, staleEntry("stale"));
   const path = "/v1/discover?provider=artic&pageSize=6";
@@ -138,7 +138,7 @@ test("WS41/43 discover: v10 key served, v6 orphan ignored, refresh bypasses read
     assert.notEqual(body.data[0].id, "stale");
     assert.ok(
       kv.puts.some((put) => put.key === key),
-      "fresh page stored under the same v10 key",
+      "fresh page stored under the same v11 key",
     );
     assert.equal(
       JSON.parse(kv.store.get(key)).items[0].id,
@@ -157,10 +157,10 @@ test("WS41/43 discover: v10 key served, v6 orphan ignored, refresh bypasses read
   );
 });
 
-test("WS41/43 search: v10 key, refresh=true bypasses read and stores fresh", async () => {
+test("WS41/43 search: v11 key, refresh=true bypasses read and stores fresh", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v10:search:artic:all:art:p1:s6";
+  const key = "v11:search:artic:all:art:p1:s6";
   kv.store.set(key, staleEntry("stale-search"));
   const path = "/v1/search?q=art&provider=artic&pageSize=6";
   await withFetch(articFetch, async () => {
@@ -176,10 +176,10 @@ test("WS41/43 search: v10 key, refresh=true bypasses read and stores fresh", asy
   });
 });
 
-test("WS41/43 photographer: v10 key, refresh=1 bypasses read and stores fresh", async () => {
+test("WS41/43 photographer: v11 key, refresh=1 bypasses read and stores fresh", async () => {
   const kv = fakeKv();
   const { ctx, flush } = recordingCtx();
-  const key = "v10:photographer:artic:40610:p1:s6";
+  const key = "v11:photographer:artic:40610:p1:s6";
   kv.store.set(
     key,
     staleEntry("stale-works", {

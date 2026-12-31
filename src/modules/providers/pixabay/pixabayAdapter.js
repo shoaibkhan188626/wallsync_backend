@@ -31,6 +31,12 @@ export function pixabayUrl({ query, category, page, pageSize, env }) {
   );
   url.searchParams.set("image_type", "illustration");
   url.searchParams.set("orientation", "vertical");
+  // Ask upstream for gate-sized originals only: without this the
+  // popular vertical illustrations are mostly below the 720x1080
+  // quality gate and every hit was filtered out (live 2026-12-31:
+  // provider answered, count 0).
+  url.searchParams.set("min_width", "720");
+  url.searchParams.set("min_height", "1080");
   url.searchParams.set("safesearch", "true");
   url.searchParams.set("order", "popular");
   url.searchParams.set("page", String(Math.max(1, page || 1)));
@@ -41,12 +47,19 @@ export function pixabayUrl({ query, category, page, pageSize, env }) {
   return url.toString();
 }
 
-// Rewrite a cdn.pixabay.com URL onto our proxy; anything else
-// is dropped rather than hotlinked.
+// Rewrite a Pixabay image URL onto our proxy; anything else is
+// dropped rather than hotlinked. Real API shape (verified
+// 2026-12-31): webformatURL/largeImageURL are pixabay.com/get/...
+// (24h-valid), only previewURL is cdn.pixabay.com/photo/... --
+// allowing only the CDN host filtered out every hit (raw=200
+// mapped=0 live).
 export function pixabayProxyUrl(rawUrl, env) {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.hostname !== "cdn.pixabay.com") return null;
+    const allowed =
+      (parsed.hostname === "cdn.pixabay.com" && parsed.pathname.startsWith("/photo/")) ||
+      (parsed.hostname === "pixabay.com" && parsed.pathname.startsWith("/get/"));
+    if (!allowed) return null;
     const base = String(env?.PUBLIC_BASE_URL || "").replace(/\/$/, "");
     if (!base) return null;
     return `${base}/img/pixabay${parsed.pathname}`;

@@ -12,7 +12,7 @@ import app from "../src/index.js";
 
 test("WS54: expired-beyond-stale complete page does not block degraded short-TTL caching", async () => {
   const store = new Map();
-  const key = "v10:discover:artic:all:p1:s6";
+  const key = "v11:discover:artic:all:p1:s6";
   const now = Date.now();
   store.set(
     key,

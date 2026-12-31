@@ -86,3 +86,24 @@ test("openverse auth: token exchange, caching, anonymous fallback", async () => 
   const failing = async () => ({ ok: false, status: 401 });
   assert.deepEqual(await openverseAuthHeaders(env, { fetchImpl: failing }), {});
 });
+
+test("openverse auth: KV-cached token avoids exchange (egress 429)", async () => {
+  clearOpenverseTokenCache();
+  const env = {
+    OPENVERSE_CLIENT_ID: "cid",
+    OPENVERSE_CLIENT_SECRET: "secret",
+    CACHE: {
+      get: async (key, type) => {
+        assert.equal(key, "openverse:token:v1");
+        assert.equal(type, "json");
+        return { token: "kvtok", expiresAt: Date.now() + 3600_000 };
+      },
+      put: async () => { throw new Error("must not put on KV hit"); },
+    },
+  };
+  const fetchImpl = async () => { throw new Error("must not exchange on KV hit"); };
+  assert.deepEqual(await openverseAuthHeaders(env, { fetchImpl }), {
+    Authorization: "Bearer kvtok",
+  });
+  clearOpenverseTokenCache();
+});

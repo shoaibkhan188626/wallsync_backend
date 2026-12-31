@@ -53,10 +53,14 @@ test("pixabay: env-gated, illustration vertical, proxied urls", async () => {
   assert.equal(url.searchParams.get("image_type"), "illustration");
   assert.equal(url.searchParams.get("orientation"), "vertical");
   assert.equal(url.searchParams.get("safesearch"), "true");
+  assert.equal(url.searchParams.get("min_width"), "720");
+  assert.equal(url.searchParams.get("min_height"), "1080");
   const env = { PUBLIC_BASE_URL: "https://wallsync-api.example.workers.dev" };
   assert.equal(pixabayProxyUrl("https://cdn.pixabay.com/photo/2026/01/01/x-1_1280.jpg", env), "https://wallsync-api.example.workers.dev/img/pixabay/photo/2026/01/01/x-1_1280.jpg");
   assert.equal(pixabayProxyUrl("https://evil.example/photo/x.jpg", env), null);
-  const wp = mapPixabayItem({ id: 9, tags: "abstract, gradient", webformatURL: "https://cdn.pixabay.com/photo/a_640.jpg", largeImageURL: "https://cdn.pixabay.com/photo/a_1280.jpg", imageWidth: 1080, imageHeight: 1920, user: "artist", pageURL: "https://pixabay.com/illustrations/a-9/" }, "abstract", true, env);
+  assert.equal(pixabayProxyUrl("https://pixabay.com/get/abc_640.jpg", env), "https://wallsync-api.example.workers.dev/img/pixabay/get/abc_640.jpg");
+  assert.equal(pixabayProxyUrl("https://pixabay.com/api/?key=x", env), null);
+  const wp = mapPixabayItem({ id: 9, tags: "abstract, gradient", webformatURL: "https://pixabay.com/get/abc123_640.jpg", largeImageURL: "https://pixabay.com/get/abc123_1280.jpg", imageWidth: 1080, imageHeight: 1920, user: "artist", pageURL: "https://pixabay.com/illustrations/a-9/" }, "abstract", true, env);
   assert.equal(wp.source.provider, "pixabay");
   assert.match(wp.source.originalUrl, /\/img\/pixabay\//);
 });

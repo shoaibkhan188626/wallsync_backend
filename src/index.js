@@ -217,12 +217,15 @@ app.get("/img/artic/:imageId/:file", async (c) => {
 // validated photo path only -- never a client-supplied URL.
 app.get("/img/pixabay/*", async (c) => {
   const path = c.req.path.replace(/^\/img\/pixabay/, "");
-  if (!/^\/photo\/[A-Za-z0-9_\-./]+\.(?:jpg|jpeg|png|webp)$/.test(path) || path.includes("..")) {
+  // /photo/... lives on cdn.pixabay.com; /get/... (webformat/large,
+  // the URLs the API actually returns) lives on pixabay.com.
+  const isGet = path.startsWith("/get/");
+  if (!/^\/(?:photo|get)\/[A-Za-z0-9_\-./]+\.(?:jpg|jpeg|png|webp)$/.test(path) || path.includes("..")) {
     return jsonError(c, "NOT_FOUND", "Unknown Pixabay image.", 404);
   }
   let upstream;
   try {
-    upstream = await fetch(`https://cdn.pixabay.com${path}`, {
+    upstream = await fetch(`https://${isGet ? "pixabay.com" : "cdn.pixabay.com"}${path}`, {
       headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
       cf: { cacheEverything: true, cacheTtl: 86400 },
     });

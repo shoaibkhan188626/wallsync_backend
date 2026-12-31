@@ -317,9 +317,13 @@ export function createProvider({
       throw new Error(`${name} API error: search too busy`);
     }
     const items = extractItems(json) || [];
-    return items
+    const mapped = items
       .map((item) => mapItem(item, category, categoryFromQuery, env))
       .filter(Boolean);
+    // Yield log: distinguishes "upstream empty" from "all hits
+    // filtered by the quality gate" (Pixabay 2026-12-31) in tail.
+    console.log(`[provider:${name}] raw=${items.length} mapped=${mapped.length}`);
+    return mapped;
   }
 
   return {
