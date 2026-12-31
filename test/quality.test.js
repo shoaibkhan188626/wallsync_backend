@@ -29,8 +29,9 @@ test("unsplash: preview/original are sized from raw, ixid kept, downloadUrl unch
   const wallpaper = normalizeUnsplashPhoto(UNSPLASH_PHOTO);
   assert.ok(wallpaper);
   const preview = new URL(wallpaper.source.previewUrl);
-  assert.equal(preview.searchParams.get("w"), "1080");
-  assert.equal(preview.searchParams.get("q"), "85");
+  assert.equal(preview.searchParams.get("w"), "400");
+  assert.equal(preview.searchParams.get("q"), "60");
+  assert.equal(preview.searchParams.get("auto"), "format");
   assert.equal(preview.searchParams.get("fit"), "max");
   assert.equal(preview.searchParams.get("ixid"), "XYZ");
   const original = new URL(wallpaper.source.originalUrl);
@@ -38,18 +39,18 @@ test("unsplash: preview/original are sized from raw, ixid kept, downloadUrl unch
   assert.equal(original.searchParams.get("q"), "90");
   assert.equal(original.searchParams.get("fit"), "max");
   assert.equal(original.searchParams.get("ixid"), "XYZ");
-  // Reserved behaviour: download tracking endpoint untouched.
+  // Download tracking endpoint kept (host-allowlisted in adapter).
   assert.equal(
     wallpaper.source.downloadUrl,
     "https://api.unsplash.com/photos/abc123/download",
   );
 });
 
-test("unsplash: without raw, falls back to regular/full as before", () => {
+test("unsplash: without raw, falls back to small/full", () => {
   const { raw, ...urls } = UNSPLASH_PHOTO.urls;
   const wallpaper = normalizeUnsplashPhoto({ ...UNSPLASH_PHOTO, urls });
   assert.ok(wallpaper);
-  assert.equal(wallpaper.source.previewUrl, UNSPLASH_PHOTO.urls.regular);
+  assert.equal(wallpaper.source.previewUrl, UNSPLASH_PHOTO.urls.small);
   assert.equal(wallpaper.source.originalUrl, UNSPLASH_PHOTO.urls.full);
 });
 

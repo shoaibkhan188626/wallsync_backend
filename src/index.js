@@ -23,6 +23,11 @@ import {
 } from "./shared/validation.js";
 import { jsonSuccess, jsonError } from "./shared/response.js";
 import {
+  isAllowedPreviewUrl,
+  withProxiedPreview,
+  withProxiedPreviews,
+} from "./shared/previewProxy.js";
+import {
   parseCursor,
   parsePagination,
   parseRefresh,
@@ -214,6 +219,38 @@ app.get("/img/pixabay/*", async (c) => {
     headers: {
       "Content-Type": contentType,
       "Cache-Control": "public, max-age=86400",
+    },
+  });
+});
+
+
+// Preview proxy (see shared/previewProxy.js): allowlisted provider
+// image hosts only, edge-cached for 30 days so repeat grid loads are
+// instant. Outside /v1 so images do not burn the API rate limit.
+app.get("/img/preview", async (c) => {
+  const target = c.req.query("u") || "";
+  if (!isAllowedPreviewUrl(target)) {
+    return jsonError(c, "NOT_FOUND", "Unknown preview image.", 404);
+  }
+  let upstream;
+  try {
+    upstream = await fetch(target, {
+      redirect: "manual",
+      headers: { "User-Agent": USER_AGENT, Accept: "image/*" },
+      cf: { cacheEverything: true, cacheTtl: 2592000 },
+    });
+  } catch {
+    return jsonError(c, "UPSTREAM_ERROR", "Preview image unavailable.", 502);
+  }
+  const contentType = upstream.headers.get("content-type") || "";
+  if (!upstream.ok || !contentType.startsWith("image/")) {
+    return jsonError(c, "UPSTREAM_ERROR", "Preview image unavailable.", 502);
+  }
+  return new Response(upstream.body, {
+    status: 200,
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": "public, max-age=2592000, immutable",
     },
   });
 });
@@ -482,6 +519,7 @@ function cacheAndStore(c, cacheKey, items, hasMore, ttlSeconds, partial = false,
 }
 
 function feedResponse(c, { items, hasMore, cached, stale = false, page, pageSize, errors, partial, nextCursor = null, stopReason = null, ...contract }) {
+  items = withProxiedPreviews(items, new URL(c.req.url).origin);
   return jsonSuccess(c, items, {
     cached,
     ...(stale ? { stale: true } : {}),
@@ -897,7 +935,7 @@ app.get("/v1/photographers/:provider/:id/wallpapers", async (c) => continuationR
     jsonSuccess(
       c,
       {
-        items,
+        items: withProxiedPreviews(items, new URL(c.req.url).origin),
         page: resultPage ?? page,
         pageSize,
         hasMore: Boolean(hasMore),
@@ -1013,7 +1051,7 @@ app.get("/v1/wallpapers/:provider/:id", async (c) => {
   const cacheKey = `details:${provider}:${encodeURIComponent(id)}`;
   const cached = await getCachedJson(c.env, cacheKey);
   if (cached) {
-    return jsonSuccess(c, cached, { cached: true });
+    return jsonSuccess(c, withProxiedPreview(cached, new URL(c.req.url).origin), { cached: true });
   }
   const wallpaper = await getWallpaperByExternalId(c.env, provider, id);
   if (!wallpaper) {
@@ -1027,10 +1065,10 @@ app.get("/v1/wallpapers/:provider/:id", async (c) => {
   c.executionCtx?.waitUntil(
     setCachedJson(c.env, cacheKey, wallpaper, CACHE_TTL_SECONDS.DETAILS),
   );
-  return jsonSuccess(c, wallpaper, { cached: false });
+  return jsonSuccess(c, withProxiedPreview(wallpaper, new URL(c.req.url).origin), { cached: false });
 });
 
-// Reserved behaviour: download route unchanged (see unsplashAdapter note).
+// Download tracking: adapter enforces the Unsplash host allowlist (SSRF fix).
 app.post("/v1/wallpapers/:provider/download", async (c) => {
   const providerName = c.req.param("provider");
   const adapter = getProviderAdapter(providerName);

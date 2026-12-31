@@ -80,7 +80,7 @@ export const FILTERED_STRAGGLER_CUTOFF_MS = 1500;
 // testing showed one 10s discover while fast providers had
 // already answered; a full page in hand is worth more than the
 // last provider's share of this segment.
-export const EARLY_PARTIAL_CUTOFF_MS = 2500;
+export const EARLY_PARTIAL_CUTOFF_MS = 1500; // full page in hand: slow stragglers cut at 1.5s, resumed via cursor
 
 // Gate-attrition backfill (live testing 2026-12-15): a
 // single-provider Unsplash Travel page returned 11 of 20 because
