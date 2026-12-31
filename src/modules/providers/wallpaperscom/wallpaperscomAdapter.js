@@ -136,7 +136,10 @@ async function verifiedDimensions(item, signal) {
         : AbortSignal.timeout(6000),
       cf: { cacheEverything: true, cacheTtl: 2592000 },
     });
-    if (!response.ok || !response.body) return null;
+    if (!response.ok || !response.body) {
+      console.log(`[provider:wallpaperscom] dims fetch HTTP ${response.status}`);
+      return null;
+    }
     // Stream only the header bytes, then cancel.
     const reader = response.body.getReader();
     const chunks = [];
@@ -154,27 +157,50 @@ async function verifiedDimensions(item, signal) {
     const dims = jpegDimensions(bytes.subarray(0, 16384));
     if (dims) dimensionCache.set(item.id, dims);
     return dims;
-  } catch {
+  } catch (error) {
+    console.log(`[provider:wallpaperscom] dims fetch error ${error?.name || "unknown"}: ${String(error?.message || "").slice(0, 120)}`);
     return null;
   }
 }
 
 // Attach verified dimensions; drop anything unverified,
 // landscape, square, or below 720x1080 (fail-closed gate).
-export async function prepareWallpaperscomItems(items, { signal } = {}) {
+// Verified dimensions are KV-cached (one map for all ids) so
+// repeat pages cost no image fetches; first sight of an item
+// costs one header fetch. Slice size is capped in extractItems
+// because 60 dimension fetches in one page blew the Worker
+// subrequest budget live (raw=60 mapped=0, 2026-12-31).
+export async function prepareWallpaperscomItems(items, { env, signal } = {}) {
+  let kvDims = {};
+  try {
+    kvDims = (await env?.CACHE?.get("wpc:dims:v1", "json")) || {};
+  } catch { kvDims = {}; }
+  let dirty = false;
   const out = new Array(items.length).fill(null);
   let next = 0;
   async function worker() {
     while (next < items.length) {
       const index = next;
       next += 1;
-      const dims = await verifiedDimensions(items[index], signal);
+      const item = items[index];
+      let dims = kvDims[item.id]
+        ? { width: kvDims[item.id][0], height: kvDims[item.id][1] }
+        : await verifiedDimensions(item, signal);
+      if (dims && !kvDims[item.id]) {
+        kvDims[item.id] = [dims.width, dims.height];
+        dirty = true;
+      }
       if (dims && dims.height > dims.width && dims.width >= 720 && dims.height >= 1080) {
-        out[index] = { ...items[index], _width: dims.width, _height: dims.height };
+        out[index] = { ...item, _width: dims.width, _height: dims.height };
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(10, items.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(6, items.length) }, worker));
+  if (dirty) {
+    try {
+      await env?.CACHE?.put("wpc:dims:v1", JSON.stringify(kvDims), { expirationTtl: 2592000 });
+    } catch { /* cache write is best-effort */ }
+  }
   return out.filter(Boolean);
 }
 
@@ -217,7 +243,7 @@ export function mapWallpaperscomItem(row, categoryHint = null, categoryFromQuery
 
 export const wallpaperscomAdapter = createProvider({
   name: "wallpaperscom",
-  popularQuery: "nature",
+  popularQuery: "travel",
   isConfigured,
   headers: (env) => ({ "X-API-Key": env.WALLPAPERSCOM_API_KEY }),
   // Anonymous calls are documented to work (throttled per IP);
@@ -227,8 +253,10 @@ export const wallpaperscomAdapter = createProvider({
   // No upstream pagination: limit=60 fetched once, sliced here.
   extractItems: (json, { page = 1, pageSize = 20 } = {}) => {
     const items = json?.items || [];
-    const start = (Math.max(1, page) - 1) * pageSize;
-    return items.slice(start, start + pageSize);
+    // Cap per-page dimension verifications (subrequest budget).
+    const chunk = Math.min(Math.max(1, pageSize), 6);
+    const start = (Math.max(1, page) - 1) * chunk;
+    return items.slice(start, start + chunk);
   },
   prepareItems: prepareWallpaperscomItems,
   mapItem: mapWallpaperscomItem,
